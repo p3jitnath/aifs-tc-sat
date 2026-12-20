@@ -7,11 +7,23 @@ import torch
 
 from .rotation import WINDS
 
-ANCHOR = np.array([1.0, 0.0, 0.0, 0.0, 0.0])
+TERMS = (
+    "neural",
+    "smooth_3",
+    "smooth_7",
+    "core",
+    "lead",
+    "background",
+    "lagged",
+    "prior1",
+    "cloud_offset",
+)
+ANCHOR = np.zeros(len(TERMS))
+ANCHOR[0] = 1.0
 
 
-def basis(increment, operators, step):
-    """Construct per-variable calibration terms without reference fields.
+def basis(increment, operators, step, history, cold_cloud):
+    """Construct correction terms from the available forecast and satellite evidence.
 
     Parameters
     ----------
@@ -21,16 +33,30 @@ def basis(increment, operators, step):
         Displacement and local averaging terms on the forecast grid.
     step : torch.Tensor
         AIFS lead in six-hour steps.
+    history : tuple of torch.Tensor
+        Background, lagged forecast and prior-cycle differences on their valid support.
+    cold_cloud : torch.Tensor or None
+        Fraction of infrared pixels below 220 K, discounted by scan age.
+        Missing measurements carry zero mass. The control excludes the sensor entirely.
 
     Returns
     -------
     torch.Tensor
-        Forecast correction, two scales of smoothing and two modifiers of
-        the forecast correction with shape (batch, channels, 5, y, x).
+        Corrections in the order in TERMS, shaped (batch, channels, terms, y, x).
     """
     axis = torch.arange(32, device=increment.device) - 15.5
-    core = torch.exp(-(axis.square() + axis[:, None].square()) / 72)
+    xy = torch.stack(torch.meshgrid(axis, axis, indexing="xy"))
+    core = torch.exp(-xy.square().sum(0) / 72)
     phase = (step.float() - 2.5)[:, None, None, None] / 1.5
+    if cold_cloud is None:
+        translation = torch.zeros_like(increment)
+    else:
+        # Shrink the displacement toward zero with twelve cells of prior mass at
+        # the centre. This limits the response to small or sparse cold patches.
+        weight = core * cold_cloud.float()
+        centroid = (xy * weight).sum((2, 3)) / (weight.sum((2, 3)) + 12)
+        shift = centroid[:, :, None, None, None] * operators[:, :2].float()
+        translation = shift.sum(1) * core
     return torch.stack(
         [
             increment,
@@ -38,6 +64,8 @@ def basis(increment, operators, step):
             operators[:, 3].float(),
             increment * core,
             increment * phase,
+            *history,
+            translation,
         ],
         2,
     )
@@ -49,7 +77,7 @@ def moments(terms, target, mask):
     Parameters
     ----------
     terms : torch.Tensor
-        Five deterministic correction terms for every grid variable.
+        Deterministic correction terms for every grid variable.
     target : torch.Tensor
         The normalized difference between the analysis and raw forecast.
     mask : torch.Tensor
@@ -79,7 +107,9 @@ def _fit(gram, penalty):
     lhs = matrix + np.eye(len(ANCHOR)) * ridge[..., None, :]
     rhs = gram[..., :-1, -1] + ridge * ANCHOR
     coef = np.linalg.solve(lhs, rhs[..., None])[..., 0]
-    return coef.clip([0.3, -0.35, -0.2, -0.5, -0.35], [1.6, 0.75, 0.35, 0.5, 0.35])
+    return coef.clip(
+        [0.3, -0.35, -0.2, -0.5] + [-0.35] * 5, [1.6, 0.75, 0.35, 0.5] + [0.35] * 5
+    )
 
 
 def _score(gram, coef):
@@ -95,7 +125,7 @@ def calibrate(by_storm: np.ndarray) -> tuple[np.ndarray, dict]:
     ----------
     by_storm : numpy.ndarray
         Within-storm average of query Gram matrices with shape
-        (storms, 28, 6, 6). All storms carry the same total weight.
+        (storms, 28, 10, 10). All storms carry the same total weight.
 
     Returns
     -------
@@ -105,13 +135,13 @@ def calibrate(by_storm: np.ndarray) -> tuple[np.ndarray, dict]:
     """
     if (
         len(by_storm) < 2
-        or by_storm.shape[1:] != (28, 6, 6)
+        or by_storm.shape[1:] != (28, len(TERMS) + 1, len(TERMS) + 1)
         or not np.isfinite(by_storm).all()
     ):
         raise ValueError("Expected finite per-storm calibration products")
     mean = by_storm.mean(0)
     folds = (by_storm.sum(0) - by_storm) / (len(by_storm) - 1)
-    gains = np.broadcast_to(ANCHOR, (28, 5)).copy()
+    gains = np.broadcast_to(ANCHOR, (28, len(TERMS))).copy()
     initial = _score(mean, gains)
     best, selected = initial, None
     for penalty in (2.0, 0.5, 0.125, 0.03):

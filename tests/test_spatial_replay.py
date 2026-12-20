@@ -9,7 +9,7 @@ from aifs_tcint import paths
 from aifs_tcint.fields import field_verify
 from aifs_tcint.fields.field_data import OUTPUTS
 from aifs_tcint.fields.field_replay import _netcdf
-from aifs_tcint.fields.spatial.calibration import basis, calibrate, moments
+from aifs_tcint.fields.spatial.calibration import TERMS, basis, calibrate, moments
 from aifs_tcint.fields.spatial.replay import core_mask, matched_config, physical_grid
 from aifs_tcint.fields.spatial.scores import paired_reductions, summarize
 
@@ -38,9 +38,10 @@ def test_moments_reconstruct_masked_squared_error():
     step = torch.tensor([1, 2, 4])
     target = torch.randn_like(increment)
     mask = torch.rand(n, 1, 32, 32) > 0.2
-    terms = basis(increment, ops, step)
+    history = tuple(torch.randn_like(increment) for _ in range(3))
+    terms = basis(increment, ops, step, history, torch.rand(n, 1, 32, 32))
     gram = moments(terms, target, mask)
-    gains = torch.randn(28, 5)
+    gains = torch.randn(28, len(TERMS))
     v = torch.cat([gains, -torch.ones(28, 1)], 1)
     expected = ((terms * gains[:, :, None, None]).sum(2) - target).square()
     expected = (expected * mask).sum((-2, -1)) / mask.sum((-2, -1))
@@ -50,7 +51,7 @@ def test_moments_reconstruct_masked_squared_error():
 
 def test_storm_holdout_recovers_shared_wind_gain_and_skips_missing_support():
     """Learn a common amplitude with no dependence on invalid pixels."""
-    terms = torch.randn(6, 28, 5, 6, 6)
+    terms = torch.randn(6, 28, len(TERMS), 6, 6)
     target = terms[:, :, 0] * 1.3
     mask = torch.ones(6, 1, 6, 6, dtype=torch.bool)
     mask[0] = False
@@ -245,3 +246,55 @@ def test_coverage_counts_distinct_maps_repeated_issues_and_missing_storms():
     queries.loc[0, "storm_temporal_role"] = "test"
     with pytest.raises(ValueError, match="multiple temporal"):
         coverage(queries, mask)
+
+
+def test_cold_cloud_offset_is_directional_and_missing_scans_do_nothing():
+    """Displace the forecast toward cold cloud only on the observation branch."""
+    zeros = torch.zeros(2, 28, 32, 32)
+    history = (zeros, zeros, zeros)
+    ops = torch.zeros(2, 4, 28, 32, 32)
+    ops[:, 0] = 1
+    step = torch.ones(2)
+    scans = torch.zeros(2, 1, 32, 32)
+    scans[0, 0, 15:17, 18:20] = 1
+    scans[1] = scans[0].flip(-1)
+    before = basis(zeros, ops, step, history, None)
+    missing = basis(zeros, ops, step, history, torch.zeros_like(scans))
+    after = basis(zeros, ops, step, history, scans)
+    torch.testing.assert_close(before, missing)
+    torch.testing.assert_close(after[:, :, :-1], before[:, :, :-1])
+    east, west = after[:, :, -1]
+    torch.testing.assert_close(east, -west)
+    assert east[0, 15, 15] > east[0, 0, 0] > 0
+
+
+def test_control_calibration_never_reads_clouds_and_preserves_history_order():
+    """Use forecast-only indices for the three AIFS history terms across reissues."""
+    from types import SimpleNamespace
+
+    from aifs_tcint.fields.spatial.replay import PairedEnsemble
+
+    model = PairedEnsemble.__new__(PairedEnsemble)
+    plane = torch.arange(2.0)[:, None, None, None].expand(-1, 28, 32, 32)
+    model.bank = SimpleNamespace(
+        sample=torch.tensor([1, 0, 1]),
+        history={"lagged": plane + 2, "prior1": plane + 4, "background": plane},
+        stencils=torch.ones(2, 4, 28, 32, 32),
+    )
+    model.tiles = SimpleNamespace(steps=torch.tensor([1, 4]))
+    rows = torch.tensor([1, 2, 0])
+    prediction = torch.zeros(3, 28, 32, 32)
+    terms = model.terms(rows, "control", prediction)
+    torch.testing.assert_close(terms[1], terms[2])
+    assert terms[:, 0, 5:8, 0, 0].tolist() == [
+        [0.0, 2.0, 4.0],
+        [1.0, 3.0, 5.0],
+        [1.0, 3.0, 5.0],
+    ]
+    assert not terms[:, :, -1].any()
+    cloud = torch.zeros(3, 26, 32, 32)
+    cloud[2, 5, 16:18, 20:22] = 1
+    model.bank.observations = SimpleNamespace(index=torch.arange(3), satellite=cloud)
+    observed = model.terms(rows, "observed", prediction)
+    torch.testing.assert_close(observed[:, :, :-1], terms[:, :, :-1])
+    assert observed[:, 0, -1, 15, 15].gt(0).tolist() == [False, True, False]

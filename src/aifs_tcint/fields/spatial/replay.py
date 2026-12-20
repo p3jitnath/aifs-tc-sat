@@ -17,7 +17,7 @@ from ..field_data import OUTPUTS
 from ..field_replay import _netcdf, masked_errors
 from .archive import SPATIAL
 from .batches import IssuedForecasts
-from .calibration import basis, calibrate, moments
+from .calibration import TERMS, basis, calibrate, moments
 from .inputs import ForecastTiles, Verification
 from .model import ARCHITECTURES
 from .scores import summarize
@@ -192,6 +192,39 @@ class PairedEnsemble:
             total = total + value
         return total / len(self.models[arm])
 
+    def terms(self, rows: torch.Tensor, arm: str, prediction: torch.Tensor) -> torch.Tensor:
+        """Return the same forecast differences and the eligible sensor term for each arm.
+
+        Parameters
+        ----------
+        rows : torch.Tensor
+            Original issue indices, including any repeated forecasts.
+        arm : str
+            Control or observed correction.
+        prediction : torch.Tensor
+            Spatial residual averaged over the selected networks.
+
+        Returns
+        -------
+        torch.Tensor
+            Uncalibrated terms for the selected issues.
+        """
+        indices = self.bank.sample[rows]
+        history = tuple(
+            self.bank.history[k][indices].float() for k in ("background", "lagged", "prior1")
+        )
+        cold_cloud = None
+        if arm == "observed":
+            obs = self.bank.observations
+            cold_cloud = obs.satellite[obs.index[rows], 5:6]
+        return basis(
+            prediction,
+            self.bank.stencils[indices],
+            self.tiles.steps[indices],
+            history,
+            cold_cloud,
+        )
+
     def increments(self, rows):
         """Evaluate every requested reissue while caching the static control.
 
@@ -251,13 +284,14 @@ def freeze(folder: Path, pairs: list[dict], device: str) -> dict:
     rows = run.rows[keep]
     storms = codes[keep.cpu().numpy()]
     counts = np.bincount(storms, minlength=len(keys))
-    matrices = {arm: np.zeros((len(keys), 28, 6, 6)) for arm in run.models}
+    width = len(TERMS) + 1
+    matrices = {arm: np.zeros((len(keys), 28, width, width)) for arm in run.models}
     start = time.monotonic()
     for i, batch in enumerate(rows.split(192)):
         idx = run.bank.sample[batch]
         group = storms[i * 192 : (i + 1) * 192]
         for arm, pred in run.increments(batch).items():
-            terms = basis(pred, run.bank.stencils[idx], run.tiles.steps[idx])
+            terms = run.terms(batch, arm, pred)
             gram = moments(terms, run.labels.target[idx], run.labels.mask[idx])
             np.add.at(matrices[arm], group, gram.cpu().numpy())
         if i % 50 == 0:
@@ -278,6 +312,7 @@ def freeze(folder: Path, pairs: list[dict], device: str) -> dict:
     record = dict(
         pairs=run.audit,
         calibration=fits,
+        terms=TERMS,
         queries=len(rows),
         raw=run.labels.reference.mean().item(),
         scales=run.tiles.scales.flatten().tolist(),
@@ -333,6 +368,8 @@ def replay(folder: Path, period: str, device: str, export: bool = False) -> dict
     path = folder / "freeze.json"
     frozen = json.loads(path.read_text())
     run = PairedEnsemble(period, frozen["pairs"], device)
+    if tuple(frozen["terms"]) != TERMS:
+        raise ValueError("Calibration terms changed")
     if run.audit != frozen["pairs"] or tuple(frozen["channels"]) != OUTPUTS:
         raise ValueError("Model identities or output variables changed")
     scales = run.tiles.scales
@@ -354,7 +391,7 @@ def replay(folder: Path, period: str, device: str, export: bool = False) -> dict
             raw = run.tiles.raw[idx]
             grids = {"raw": raw}
             for arm, pred in run.increments(batch).items():
-                terms = basis(pred, run.bank.stencils[idx], run.tiles.steps[idx])
+                terms = run.terms(batch, arm, pred)
                 correction = (terms * coef[arm][None, :, :, None, None]).sum(2)
                 key = "control" if arm == "control" else "corrected"
                 grids[key] = physical_grid(raw, correction, scales)

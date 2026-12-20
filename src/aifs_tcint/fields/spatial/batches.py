@@ -56,6 +56,12 @@ class IssuedForecasts:
             else None
         )
         self.inputs = tiles.features(families)
+        self.history = {}
+        start = 0
+        for key in families:
+            if key in ("background", "lagged", "prior1"):
+                self.history[key] = self.inputs[:, start : start + 28]
+            start += tiles.planes[key].shape[1]
         self.context = tiles.context
         self.sample = tiles._tensor(tiles.mapping)
         self.count = tiles._tensor(tiles.counts)
