@@ -93,7 +93,8 @@ def _promoted_artifact(confined_tmp: Path):
     """Prepare the promoted artifact fixture."""
     replay = load_operational_fix_replay_preparation(REPLAY_DIR)
     event = replay["events"][0]
-    source = workspace_root() / "data/operational-fixes/availability-evidence/adapter-test.txt"
+    receipts = workspace_root() / "data/operational-fixes/availability-evidence"
+    source = receipts / f"adapter-test-{confined_tmp.name}.txt"
     source.write_text("independent receipt\n", encoding="utf-8")
     try:
         cycle = datetime.fromisoformat(event["cycle_time"])
