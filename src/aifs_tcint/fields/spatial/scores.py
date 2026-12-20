@@ -145,6 +145,43 @@ def _revision_scores(frame, arrays, records):
     return report
 
 
+def sensitivity(frame: pd.DataFrame, arrays: dict, mask: np.ndarray) -> dict:
+    """Repeat the full-grid comparison at shorter and longer leads and high coverage.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Test issues with original sample indices and remaining forecast lead.
+    arrays : dict
+        Matched errors in the same order as the test issues.
+    mask : numpy.ndarray
+        Common analysis support in the original forecast order.
+
+    Returns
+    -------
+    dict
+        Storm-weighted estimates on three prespecified subsets.
+    """
+    for key in ("snapshot_id", "sample_id"):
+        np.testing.assert_array_equal(frame[key], arrays[key])
+    overlap = mask.reshape(len(mask), -1).mean(axis=1)[frame.sample_index]
+    lead = frame.lead_from_as_of_hours.to_numpy()
+    if not np.all((lead >= 6) & (lead <= 24)):
+        raise ValueError("Unexpected lead in the 6–24 hour comparison")
+    result = {}
+    for name, keep in (
+        ("lead_6_to_12h", lead <= 12),
+        ("lead_above_12_to_24h", lead > 12),
+        ("overlap_at_least_80pct", overlap >= 0.8),
+    ):
+        if not (keep & (overlap > 0)).any():
+            continue
+        selected = {key: arrays[key][keep] for key in ARMS}
+        selected["scales"] = arrays["scales"]
+        result[name] = _metrics(frame[keep].reset_index(drop=True), selected)
+    return result
+
+
 def coverage(queries: pd.DataFrame, mask: np.ndarray) -> dict:
     """Count cyclones, reissues and distinct matched grids for each temporal split.
 

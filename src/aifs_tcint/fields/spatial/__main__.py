@@ -29,7 +29,7 @@ from . import (
 from .archive import SPATIAL
 from .replay import freeze, replay
 from .risk import HISTORY_DROPOUT, RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
-from .scores import coverage, summarize
+from .scores import coverage, sensitivity, summarize
 from .training import train
 
 RECIPE = Path("configs/spatial_adapter.json")
@@ -109,6 +109,7 @@ def _verify_replay(directory, device):
 
 def _write_summary(directory):
     """Bundle verified outputs with their denominators for the public score file."""
+    folder = directory / "test"
     counts = {}
     seen = set()
     for period in PERIODS:
@@ -118,8 +119,11 @@ def _write_summary(directory):
             raise ValueError("A test cyclone was used during development")
         seen.update(queries.storm_id)
         with np.load(source / "verification.npz") as archive:
-            counts.update(coverage(queries, archive["mask"]))
-    folder = directory / "test"
+            mask = archive["mask"]
+            counts.update(coverage(queries, mask))
+            if period == "test":
+                with np.load(folder / "field_errors.npz") as errors:
+                    subsets = sensitivity(queries, errors, mask)
     spatial = json.loads((folder / "scores.json").read_text())
     test = counts["test"]
     matched = spatial["full_grid"]
@@ -147,6 +151,7 @@ def _write_summary(directory):
         ),
         coverage=counts,
         spatial=spatial,
+        sensitivity=subsets,
         verification=json.loads((folder / "verification.json").read_text()),
         risk=json.loads(confine(RISK / "test/scores.json", must_exist=True).read_text()),
     )

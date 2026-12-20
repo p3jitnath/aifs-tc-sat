@@ -11,7 +11,7 @@ from aifs_tcint.fields.field_data import OUTPUTS
 from aifs_tcint.fields.field_replay import _netcdf
 from aifs_tcint.fields.spatial.calibration import TERMS, basis, calibrate, moments
 from aifs_tcint.fields.spatial.replay import core_mask, matched_config, physical_grid
-from aifs_tcint.fields.spatial.scores import paired_reductions, summarize
+from aifs_tcint.fields.spatial.scores import paired_reductions, sensitivity, summarize
 
 
 def test_matching_excludes_different_seeds_or_architectures():
@@ -114,6 +114,16 @@ def test_summary_uses_common_verification_and_equal_cyclone_weights():
     assert report["all"]["storms"] == 2 and report["ri_all"]["storms"] == 1
     assert report["queries"] == 3 and report["forecasts"] == 2
     assert report["ri_all"]["raw"] == 3
+    frame["sample_index"] = [0, 0, 1, 2]
+    frame["lead_from_as_of_hours"] = [18, 12, 6, 10]
+    mask = np.zeros((3, 1, 2, 5), dtype=bool)
+    mask[0, :, :, :4] = True
+    mask[1, :, :, :3] = True
+    subsets = sensitivity(frame, archive, mask)
+    assert subsets["lead_6_to_12h"]["queries"] == 2
+    assert subsets["lead_above_12_to_24h"]["all"]["raw"] == 2
+    assert subsets["overlap_at_least_80pct"]["forecasts"] == 1
+    assert subsets["overlap_at_least_80pct"]["all"]["raw"] == 3
     archive["corrected"][1, 0] = np.nan
     with pytest.raises(ValueError, match="Unpaired"):
         summarize(frame, archive)
