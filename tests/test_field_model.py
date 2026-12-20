@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 import torch
 
-from aifs_tcint.field_model import FieldAdapter, translate
-from aifs_tcint.field_path import structure
-from aifs_tcint.field_replay import adjust_grid, fit_grid, masked_errors
-from aifs_tcint.field_training import diagnostics, normalize, ordered_logits
+from aifs_tcint.fields.field_model import FieldAdapter, translate
+from aifs_tcint.fields.field_path import structure
+from aifs_tcint.fields.field_replay import adjust_grid, fit_grid, masked_errors
+from aifs_tcint.fields.field_training import diagnostics, normalize, ordered_logits
 
 
 def test_translation_uses_east_north_order():

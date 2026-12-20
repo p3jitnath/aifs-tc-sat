@@ -5,8 +5,8 @@ import pandas as pd
 import pytest
 import torch
 
-from aifs_tcint.field_archive import stencil
-from aifs_tcint.field_data import _verify_queries, align
+from aifs_tcint.fields.field_archive import stencil
+from aifs_tcint.fields.field_data import _verify_queries, align
 
 
 def test_different_ring_sizes_wrap_independently():

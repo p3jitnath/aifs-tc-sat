@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aifs_tcint.multimodal_updater import CausalMultimodalUpdater, UpdaterEvent
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.updater_data import EventLoader
-from aifs_tcint.updater_replay import (
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.updater.multimodal_updater import CausalMultimodalUpdater, UpdaterEvent
+from aifs_tcint.updater.updater_data import EventLoader
+from aifs_tcint.updater.updater_replay import (
     UPDATER_REPLAY_SCHEMA,
     _filter_events,
     _predict_snapshot,

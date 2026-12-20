@@ -9,9 +9,8 @@ import numpy as np
 import pytest
 from netCDF4 import Dataset
 
-from aifs_tcint.episodes import build_causal_snapshots
-from aifs_tcint.paths import PathConfinementError
-from aifs_tcint.preprocessing import (
+from aifs_tcint.data.episodes import build_causal_snapshots
+from aifs_tcint.data.preprocessing import (
     AIFS_TC_PATCH_VARIABLES,
     ForecastPatchSamplingContract,
     PreprocessingError,
@@ -24,6 +23,7 @@ from aifs_tcint.preprocessing import (
     write_aifs_tc_forecast_patch,
     write_preprocessor,
 )
+from aifs_tcint.paths import PathConfinementError
 from aifs_tcint.schema import (
     AvailabilityScenario,
     CausalityError,

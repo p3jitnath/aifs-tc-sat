@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.preprocessing_bridge import (
+from aifs_tcint.data.preprocessing_bridge import (
     BridgeError,
     NumericFeatureInput,
     build_preprocessing_bridge,
@@ -18,12 +18,12 @@ from aifs_tcint.preprocessing_bridge import (
     load_preprocessing_bridge,
     write_preprocessing_bridge,
 )
-from aifs_tcint.schema import AvailabilityScenario
-from aifs_tcint.temporal_audit import (
+from aifs_tcint.evaluation.temporal_audit import (
     audit_temporal_samples,
     load_sample_selection,
     write_temporal_audit,
 )
+from aifs_tcint.schema import AvailabilityScenario
 
 SPLITS_DIR = Path("outputs/splits/20260808T165232Z")
 TEMPORAL_DIR = Path("outputs/temporal-audits/20260808T234956412513Z")

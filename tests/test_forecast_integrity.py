@@ -5,8 +5,12 @@ import json
 
 import pytest
 
-from aifs_tcint import forecast_integrity
-from aifs_tcint.aifs_bulk import BULK_SCHEMA, MULTIYEAR_INVENTORY_SCHEMA, AIFSBulkError
+from aifs_tcint.forecast import forecast_integrity
+from aifs_tcint.forecast.aifs_bulk import (
+    BULK_SCHEMA,
+    MULTIYEAR_INVENTORY_SCHEMA,
+    AIFSBulkError,
+)
 from aifs_tcint.paths import workspace_root
 
 

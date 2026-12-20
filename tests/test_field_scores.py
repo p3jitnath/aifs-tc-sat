@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aifs_tcint.field_scores import compare, match, scalar_scores
+from aifs_tcint.fields.field_scores import compare, match, scalar_scores
 
 
 def test_replay_requires_one_to_one_labels():

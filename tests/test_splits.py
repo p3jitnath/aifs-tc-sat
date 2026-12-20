@@ -1,4 +1,4 @@
-"""Tests for the rolling-origin storm splitter (aifs_tcint.splits).
+"""Tests for the rolling-origin storm splitter (aifs_tcint.data.splits).
 
 Resolution unit tests use synthetic IBTrACS-shaped CSVs (header + units row +
 data rows) so they do not depend on the real data. One integration test
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint import splits
+from aifs_tcint.data import splits
 from aifs_tcint.paths import data_root, workspace_root
 
 # IBTrACS columns consumed by the splitter, in file order.

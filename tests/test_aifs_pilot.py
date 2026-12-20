@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from aifs_tcint.aifs_pilot import (
+from aifs_tcint.forecast.aifs_pilot import (
     AIFSPilotError,
     AIFSPilotPreparation,
     write_pilot_preflight,
@@ -52,7 +52,7 @@ def test_pilot_rejects_target_fields_before_accessing_checkpoint(confined_tmp):
     path = confined_tmp / "forged.yaml"
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
-    from aifs_tcint.aifs_pilot import prepare_aifs_pilot
+    from aifs_tcint.forecast.aifs_pilot import prepare_aifs_pilot
 
     with pytest.raises(AIFSPilotError, match="forbidden field"):
         prepare_aifs_pilot(path)
@@ -67,7 +67,7 @@ def test_pilot_rejects_checkpoint_outside_workspace(confined_tmp):
         yaml.safe_dump(_config_payload("/tmp/not-a-checkpoint.ckpt")), encoding="utf-8"
     )
 
-    from aifs_tcint.aifs_pilot import prepare_aifs_pilot
+    from aifs_tcint.forecast.aifs_pilot import prepare_aifs_pilot
 
     with pytest.raises(AIFSPilotError, match="checkpoint is not confined"):
         prepare_aifs_pilot(path)

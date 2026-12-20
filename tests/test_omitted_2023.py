@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from netCDF4 import Dataset
 
-from aifs_tcint.forecast_patches import PATCH_WORKLIST_SCHEMA
-from aifs_tcint.omitted_2023 import (
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.forecast.forecast_patches import PATCH_WORKLIST_SCHEMA
+from aifs_tcint.forecast.omitted_2023 import (
     OMITTED_2023_SCHEMA,
     build_omitted_2023_inventory,
     recovery_admission,
     write_omitted_2023_inventory,
 )
-from aifs_tcint.preprocessing import PreprocessingError
 
 
 def _sha256(path):

@@ -1,4 +1,4 @@
-"""Tests for the Phase 1 canonical manifest indexer (aifs_tcint.manifest).
+"""Tests for the Phase 1 canonical manifest indexer (aifs_tcint.observations.manifest).
 
 Parser unit tests use synthetic paths so they do not depend on the real data. One
 integration test reconciles manifest counts against the real toy dataset (the Phase 1
@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint import manifest
-from aifs_tcint.manifest import (
+from aifs_tcint.observations import manifest
+from aifs_tcint.observations.manifest import (
     EXCLUSION_COLUMNS,
     LEAKAGE_COLUMNS,
     OBSERVATION_COLUMNS,

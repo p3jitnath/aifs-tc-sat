@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from netCDF4 import Dataset
 
-from aifs_tcint.causal_track_association import CausalIssuePosition
-from aifs_tcint.tempest_tracker import (
+from aifs_tcint.forecast.causal_track_association import CausalIssuePosition
+from aifs_tcint.forecast.tempest_tracker import (
     StitchedTrackPoint,
     TempestTrackerError,
     associate_tracks_to_storms,

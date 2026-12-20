@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.operational_availability import (
+from aifs_tcint.fixes.operational_availability import (
     AVAILABILITY_EVIDENCE_PRODUCT,
     AVAILABILITY_EVIDENCE_SCHEMA,
     OperationalAvailabilityError,
@@ -17,7 +17,7 @@ from aifs_tcint.operational_availability import (
     promote_operational_fixes,
     write_operational_fix_promotion,
 )
-from aifs_tcint.operational_replay import load_operational_fix_replay_preparation
+from aifs_tcint.fixes.operational_replay import load_operational_fix_replay_preparation
 from aifs_tcint.paths import workspace_root
 
 REPLAY_DIR = Path("outputs/operational-fixes/20260809T032527907382Z/replay-preparation")

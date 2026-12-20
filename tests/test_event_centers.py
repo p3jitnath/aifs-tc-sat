@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from aifs_tcint.event_centers import _selected_ids
+from aifs_tcint.observations.event_centers import _selected_ids
 
 
 def test_selected_ids_exclude_fix_events_from_combined_schedule_field(confined_tmp):

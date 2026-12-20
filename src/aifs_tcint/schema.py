@@ -1,4 +1,4 @@
-"""Causal schemas for AIFS-TCINT (PLAN.md §Public interfaces and §Causal data contract).
+"""Causal schemas for AIFS-TCINT.
 
 These dataclasses are the interchange types between phases. They are deliberately
 CSV/JSON-friendly so the manifest can be persisted and audited. By construction an
@@ -187,7 +187,7 @@ class ObservationRecord:
 
 @dataclass(frozen=True)
 class AvailabilityScenario:
-    """Computes scenario-specific ``available_at`` per PLAN.md §Causal data contract.
+    """Computes scenario-specific ``available_at`` for each observation.
 
     - acquisition_time: available_at = acquisition_end (all modalities)
     - pseudo_operational_geo: available_at = max(acquisition_end, product_created)

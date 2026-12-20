@@ -7,9 +7,9 @@ from datetime import UTC, datetime
 import ijson
 import pytest
 
-from aifs_tcint.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.satellite_events import (
+from aifs_tcint.data.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.observations.satellite_events import (
     MULTIYEAR_SATELLITE_EVENT_SCHEMA,
     _content_times,
     _protocol_assignment,

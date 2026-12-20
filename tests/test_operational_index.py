@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.operational_acquisition import build_inventory, write_manifest
-from aifs_tcint.operational_fixes import OperationalFixError
-from aifs_tcint.operational_index import (
+from aifs_tcint.fixes.operational_acquisition import build_inventory, write_manifest
+from aifs_tcint.fixes.operational_fixes import OperationalFixError
+from aifs_tcint.fixes.operational_index import (
     build_nhc_operational_fix_index,
     load_nhc_operational_fix_index,
     write_nhc_operational_fix_index,

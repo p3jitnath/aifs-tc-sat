@@ -10,30 +10,34 @@ import numpy as np
 import pytest
 import torch
 
-from aifs_tcint import baseline_models, updater_replay
-from aifs_tcint.baseline_dataset import (
+from aifs_tcint.baseline import baseline_models
+from aifs_tcint.baseline.baseline_dataset import (
     MULTIYEAR_BASELINE_DATASET_SCHEMA,
     _protocol_assignments,
     write_baseline_dataset,
 )
-from aifs_tcint.baseline_models import BaselineData, train_baseline_temporal
-from aifs_tcint.model_selection import (
+from aifs_tcint.baseline.baseline_models import BaselineData, train_baseline_temporal
+from aifs_tcint.corrections.model_selection import (
     freeze_temporal_models,
     load_model_selection_freeze,
 )
-from aifs_tcint.multimodal_updater import CausalMultimodalUpdater
-from aifs_tcint.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
+from aifs_tcint.data.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
+from aifs_tcint.data.preprocessing import PreprocessingError
 from aifs_tcint.paths import workspace_root
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.updater_data import (
+from aifs_tcint.updater import updater_replay
+from aifs_tcint.updater.multimodal_updater import CausalMultimodalUpdater
+from aifs_tcint.updater.updater_data import (
     compute_fold_normalizations,
     load_updater_episode_data,
 )
-from aifs_tcint.updater_episodes import (
+from aifs_tcint.updater.updater_episodes import (
     MULTIYEAR_UPDATER_EPISODE_SCHEMA,
     write_updater_episode_index,
 )
-from aifs_tcint.updater_training import TEMPORAL_UPDATER_RUN_SCHEMA, _partition_snapshots
+from aifs_tcint.updater.updater_training import (
+    TEMPORAL_UPDATER_RUN_SCHEMA,
+    _partition_snapshots,
+)
 
 
 def _hash(path: Path) -> str:
@@ -458,7 +462,7 @@ def test_frozen_replay_keeps_six_methods_paired_without_refitting(confined_tmp, 
     assert audit["calibrations"] == freeze["ri_calibrations"]
     paths = updater_replay.write_matched_replay(rows, audit, confined_tmp / "test-replay")
     assert paths["predictions"].is_file()
-    from aifs_tcint.updater_evaluation import (
+    from aifs_tcint.evaluation.updater_evaluation import (
         evaluate_frozen_replay,
         write_updater_evaluation,
     )

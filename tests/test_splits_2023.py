@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.splits_2023 import build_2023_storm_folds, write_2023_storm_folds
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.data.splits_2023 import build_2023_storm_folds, write_2023_storm_folds
 
 WORKLIST = Path("outputs/expansion/2023-omitted-cyclones-v1/unified-worklist-v1.json")
 SPLITS = Path("outputs/splits/20260808T165232Z/splits.csv")

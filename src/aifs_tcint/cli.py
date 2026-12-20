@@ -106,7 +106,7 @@ def _paths(_args: argparse.Namespace) -> int:
 
 def _build_aifs_cycle_inventory(args: argparse.Namespace) -> int:
     """Run the build-aifs-cycle-inventory command with parsed arguments."""
-    from .aifs_bulk import build_cycle_inventory, write_cycle_inventory
+    from .forecast.aifs_bulk import build_cycle_inventory, write_cycle_inventory
 
     inventory = build_cycle_inventory(
         splits_csv=args.splits,
@@ -130,7 +130,7 @@ def _build_aifs_cycle_inventory(args: argparse.Namespace) -> int:
 
 def _preflight_aifs_bulk(args: argparse.Namespace) -> int:
     """Run the preflight-aifs-bulk command with parsed arguments."""
-    from .aifs_bulk import (
+    from .forecast.aifs_bulk import (
         build_bulk_preflight,
         load_cycle_inventory,
         write_bulk_preflight,
@@ -161,7 +161,7 @@ def _preflight_aifs_bulk(args: argparse.Namespace) -> int:
 
 def _run_aifs_bulk(args: argparse.Namespace) -> int:
     """Run the run-aifs-bulk command with parsed arguments."""
-    from .aifs_bulk import run_bulk
+    from .forecast.aifs_bulk import run_bulk
 
     state = run_bulk(
         inventory_path=args.inventory,
@@ -189,7 +189,7 @@ def _run_aifs_bulk(args: argparse.Namespace) -> int:
 
 def _audit_aifs_forecasts(args: argparse.Namespace) -> int:
     """Run the audit-aifs-forecasts command with parsed arguments."""
-    from .forecast_integrity import audit_forecast_inventory, write_forecast_integrity
+    from .forecast.forecast_integrity import audit_forecast_inventory, write_forecast_integrity
 
     audit = audit_forecast_inventory(
         inventory_path=args.inventory, bulk_output=args.bulk_output
@@ -202,7 +202,7 @@ def _audit_aifs_forecasts(args: argparse.Namespace) -> int:
 
 def _extract_aifs_patch(args: argparse.Namespace) -> int:
     """Run the extract-aifs-patch command with parsed arguments."""
-    from .forecast_patches import build_forecast_patch_artifact
+    from .forecast.forecast_patches import build_forecast_patch_artifact
 
     paths = build_forecast_patch_artifact(
         result_path=args.result,
@@ -217,7 +217,7 @@ def _extract_aifs_patch(args: argparse.Namespace) -> int:
 
 def _build_aifs_patch_worklist(args: argparse.Namespace) -> int:
     """Run the build-aifs-patch-worklist command with parsed arguments."""
-    from .forecast_patches import (
+    from .forecast.forecast_patches import (
         build_forecast_patch_worklist,
         write_forecast_patch_worklist,
     )
@@ -236,7 +236,7 @@ def _build_aifs_patch_worklist(args: argparse.Namespace) -> int:
 
 def _build_omitted_2023_inventory(args: argparse.Namespace) -> int:
     """Run the build-omitted-2023-inventory command with parsed arguments."""
-    from .omitted_2023 import (
+    from .forecast.omitted_2023 import (
         build_omitted_2023_inventory,
         write_omitted_2023_inventory,
     )
@@ -253,8 +253,8 @@ def _build_omitted_2023_inventory(args: argparse.Namespace) -> int:
 
 def _recover_omitted_2023_tracks(args: argparse.Namespace) -> int:
     """Run the recover-omitted-2023-tracks command with parsed arguments."""
-    from .omitted_2023 import run_omitted_2023_recovery
-    from .tempest_tracker import write_json_artifact
+    from .forecast.omitted_2023 import run_omitted_2023_recovery
+    from .forecast.tempest_tracker import write_json_artifact
 
     summary = run_omitted_2023_recovery(
         inventory_path=args.inventory,
@@ -272,8 +272,8 @@ def _recover_omitted_2023_tracks(args: argparse.Namespace) -> int:
 
 def _build_omitted_2023_patches(args: argparse.Namespace) -> int:
     """Run the build-omitted-2023-patches command with parsed arguments."""
-    from .omitted_2023 import run_recovered_patch_expansion
-    from .tempest_tracker import write_json_artifact
+    from .forecast.omitted_2023 import run_recovered_patch_expansion
+    from .forecast.tempest_tracker import write_json_artifact
 
     summary = run_recovered_patch_expansion(
         recovery_summary_path=args.recovery_summary,
@@ -289,8 +289,8 @@ def _build_omitted_2023_patches(args: argparse.Namespace) -> int:
 
 def _build_unified_2023_worklist(args: argparse.Namespace) -> int:
     """Run the build-unified-2023-worklist command with parsed arguments."""
-    from .forecast_patches import write_forecast_patch_worklist
-    from .omitted_2023 import build_unified_2023_worklist
+    from .forecast.forecast_patches import write_forecast_patch_worklist
+    from .forecast.omitted_2023 import build_unified_2023_worklist
 
     worklist = build_unified_2023_worklist(
         source_worklist_path=args.worklist,
@@ -305,7 +305,7 @@ def _build_unified_2023_worklist(args: argparse.Namespace) -> int:
 
 def _build_2023_folds(args: argparse.Namespace) -> int:
     """Run the build-2023-folds command with parsed arguments."""
-    from .splits_2023 import build_2023_storm_folds, write_2023_storm_folds
+    from .data.splits_2023 import build_2023_storm_folds, write_2023_storm_folds
 
     payload = build_2023_storm_folds(
         worklist_path=args.worklist,
@@ -326,7 +326,7 @@ def _build_2023_folds(args: argparse.Namespace) -> int:
 
 def _build_multiyear_splits(args: argparse.Namespace) -> int:
     """Build the fixed fit/calibration/test protocol from cycle inventories."""
-    from .multiyear_splits import (
+    from .data.multiyear_splits import (
         STUDY_YEARS,
         build_multiyear_split_protocol,
         write_multiyear_split_protocol,
@@ -349,7 +349,7 @@ def _build_multiyear_splits(args: argparse.Namespace) -> int:
 
 def _run_aifs_patches(args: argparse.Namespace) -> int:
     """Run the run-aifs-patches command with parsed arguments."""
-    from .forecast_patches import run_forecast_patch_worklist
+    from .forecast.forecast_patches import run_forecast_patch_worklist
 
     state = run_forecast_patch_worklist(
         worklist_path=args.worklist,
@@ -369,7 +369,7 @@ def _run_aifs_patches(args: argparse.Namespace) -> int:
 
 def _build_baseline_dataset(args: argparse.Namespace) -> int:
     """Run the build-baseline-dataset command with parsed arguments."""
-    from .baseline_dataset import build_baseline_dataset, write_baseline_dataset
+    from .baseline.baseline_dataset import build_baseline_dataset, write_baseline_dataset
 
     rows, features, audit = build_baseline_dataset(
         patch_root=args.patches,
@@ -391,8 +391,8 @@ def _build_baseline_dataset(args: argparse.Namespace) -> int:
 
 def _train_baseline(args: argparse.Namespace) -> int:
     """Run the train-baseline command with parsed arguments."""
-    from .baseline_dataset import MULTIYEAR_BASELINE_DATASET_SCHEMA
-    from .baseline_models import train_baseline_oof, train_baseline_temporal
+    from .baseline.baseline_dataset import MULTIYEAR_BASELINE_DATASET_SCHEMA
+    from .baseline.baseline_models import train_baseline_oof, train_baseline_temporal
 
     dataset_root = confine(args.dataset, must_exist=True)
     dataset_audit = json.loads((dataset_root / "audit.json").read_text(encoding="utf-8"))
@@ -427,7 +427,7 @@ def _train_baseline(args: argparse.Namespace) -> int:
 
 def _freeze_temporal_models(args: argparse.Namespace) -> int:
     """Run the freeze-temporal-models command with parsed arguments."""
-    from .model_selection import freeze_temporal_models
+    from .corrections.model_selection import freeze_temporal_models
 
     if args.seed != 42:
         raise SystemExit("the temporal model-selection freeze requires seed 42")
@@ -449,7 +449,7 @@ def _freeze_temporal_models(args: argparse.Namespace) -> int:
 
 def _predict_frozen_baseline(args: argparse.Namespace) -> int:
     """Run the predict-frozen-baseline command with parsed arguments."""
-    from .baseline_models import write_frozen_baseline_predictions
+    from .baseline.baseline_models import write_frozen_baseline_predictions
 
     audit = write_frozen_baseline_predictions(
         dataset_dir=args.dataset,
@@ -464,7 +464,10 @@ def _predict_frozen_baseline(args: argparse.Namespace) -> int:
 
 def _evaluate_baseline(args: argparse.Namespace) -> int:
     """Run the evaluate-baseline command with parsed arguments."""
-    from .baseline_evaluation import build_baseline_diagnostics, write_baseline_diagnostics
+    from .baseline.baseline_evaluation import (
+        build_baseline_diagnostics,
+        write_baseline_diagnostics,
+    )
 
     diagnostics = build_baseline_diagnostics(
         prediction_path=args.predictions,
@@ -483,7 +486,10 @@ def _evaluate_baseline(args: argparse.Namespace) -> int:
 
 def _build_satellite_events(args: argparse.Namespace) -> int:
     """Run the build-satellite-events command with parsed arguments."""
-    from .satellite_events import build_satellite_event_catalog, write_satellite_event_catalog
+    from .observations.satellite_events import (
+        build_satellite_event_catalog,
+        write_satellite_event_catalog,
+    )
 
     events, audit = build_satellite_event_catalog(
         manifest_csv=args.manifest,
@@ -500,7 +506,7 @@ def _build_satellite_events(args: argparse.Namespace) -> int:
 
 def _build_replay_schedule(args: argparse.Namespace) -> int:
     """Run the build-replay-schedule command with parsed arguments."""
-    from .intermittent_replay import (
+    from .updater.intermittent_replay import (
         IntermittentAvailabilityScenario,
         build_replay_schedule,
         write_replay_schedule,
@@ -529,9 +535,9 @@ def _build_fix_events(args: argparse.Namespace) -> int:
     """Run the build-fix-events command with parsed arguments."""
     import csv
 
-    from .fix_events import build_fix_events, write_fix_events
+    from .data.preprocessing import PreprocessingError
+    from .fixes.fix_events import build_fix_events, write_fix_events
     from .paths import confine
-    from .preprocessing import PreprocessingError
 
     samples = confine(args.samples, must_exist=True)
     with samples.open(encoding="utf-8", newline="") as stream:
@@ -570,7 +576,7 @@ def _build_fix_events(args: argparse.Namespace) -> int:
 
 def _build_event_centers(args: argparse.Namespace) -> int:
     """Run the build-event-centers command with parsed arguments."""
-    from .event_centers import build_event_centers, write_event_centers
+    from .observations.event_centers import build_event_centers, write_event_centers
 
     centers, audit = build_event_centers(
         event_catalog_path=args.events,
@@ -587,7 +593,7 @@ def _build_event_centers(args: argparse.Namespace) -> int:
 
 def _build_updater_episodes(args: argparse.Namespace) -> int:
     """Run the build-updater-episodes command with parsed arguments."""
-    from .updater_episodes import (
+    from .updater.updater_episodes import (
         build_updater_episode_index,
         write_updater_episode_index,
     )
@@ -615,7 +621,7 @@ def _build_updater_episodes(args: argparse.Namespace) -> int:
 
 def _train_updater(args: argparse.Namespace) -> int:
     """Run the train-updater command with parsed arguments."""
-    from .updater_training import train_updater_oof
+    from .updater.updater_training import train_updater_oof
 
     audit = train_updater_oof(
         episode_dir=args.episodes,
@@ -637,7 +643,7 @@ def _train_updater(args: argparse.Namespace) -> int:
 
 def _replay_updater(args: argparse.Namespace) -> int:
     """Run the replay-updater command with parsed arguments."""
-    from .updater_replay import build_matched_replay, write_matched_replay
+    from .updater.updater_replay import build_matched_replay, write_matched_replay
 
     rows, audit = build_matched_replay(
         episode_dir=args.episodes,
@@ -656,7 +662,7 @@ def _replay_updater(args: argparse.Namespace) -> int:
 
 def _finalize_replay_provenance(args: argparse.Namespace) -> int:
     """Run the finalize-replay-provenance command with parsed arguments."""
-    from .replay_provenance import build_replay_provenance, write_replay_provenance
+    from .updater.replay_provenance import build_replay_provenance, write_replay_provenance
 
     rows, audit = build_replay_provenance(
         episode_dir=args.episodes,
@@ -672,7 +678,7 @@ def _finalize_replay_provenance(args: argparse.Namespace) -> int:
 
 def _replay_frozen_updater(args: argparse.Namespace) -> int:
     """Run the replay-frozen-updater command with parsed arguments."""
-    from .updater_replay import build_frozen_temporal_replay, write_matched_replay
+    from .updater.updater_replay import build_frozen_temporal_replay, write_matched_replay
 
     rows, audit = build_frozen_temporal_replay(
         episode_dir=args.episodes,
@@ -688,7 +694,7 @@ def _replay_frozen_updater(args: argparse.Namespace) -> int:
 
 def _evaluate_frozen(args: argparse.Namespace) -> int:
     """Run the evaluate-frozen command with parsed arguments."""
-    from .updater_evaluation import evaluate_frozen_replay, write_updater_evaluation
+    from .evaluation.updater_evaluation import evaluate_frozen_replay, write_updater_evaluation
 
     diagnostics = evaluate_frozen_replay(
         prediction_path=args.predictions,
@@ -704,7 +710,10 @@ def _evaluate_frozen(args: argparse.Namespace) -> int:
 
 def _evaluate_updater(args: argparse.Namespace) -> int:
     """Run the evaluate-updater command with parsed arguments."""
-    from .updater_evaluation import evaluate_updater_replay, write_updater_evaluation
+    from .evaluation.updater_evaluation import (
+        evaluate_updater_replay,
+        write_updater_evaluation,
+    )
 
     diagnostics = evaluate_updater_replay(
         prediction_path=args.predictions,
@@ -728,11 +737,11 @@ def _evaluate_updater(args: argparse.Namespace) -> int:
 
 def _evaluate_input_ablation(args: argparse.Namespace) -> int:
     """Run the evaluate-input-ablation command with parsed arguments."""
-    from .input_ablation_evaluation import (
+    from .data.preprocessing import PreprocessingError
+    from .evaluation.input_ablation_evaluation import (
         evaluate_input_ablation,
         write_input_ablation_evaluation,
     )
-    from .preprocessing import PreprocessingError
 
     conditions = {}
     for declaration in args.condition:
@@ -754,8 +763,11 @@ def _evaluate_input_ablation(args: argparse.Namespace) -> int:
 
 def _evaluate_latency(args: argparse.Namespace) -> int:
     """Run the evaluate-latency command with parsed arguments."""
-    from .latency_evaluation import evaluate_latency_scenarios, write_latency_evaluation
-    from .preprocessing import PreprocessingError
+    from .data.preprocessing import PreprocessingError
+    from .evaluation.latency_evaluation import (
+        evaluate_latency_scenarios,
+        write_latency_evaluation,
+    )
 
     scenarios = {}
     for declaration in args.scenario:
@@ -777,8 +789,8 @@ def _evaluate_latency(args: argparse.Namespace) -> int:
 
 def _summarize_seeds(args: argparse.Namespace) -> int:
     """Run the summarize-seeds command with parsed arguments."""
-    from .preprocessing import PreprocessingError
-    from .seed_robustness import summarize_seed_robustness, write_seed_robustness
+    from .data.preprocessing import PreprocessingError
+    from .evaluation.seed_robustness import summarize_seed_robustness, write_seed_robustness
 
     evaluations = {}
     for declaration in args.evaluation:
@@ -797,7 +809,7 @@ def _summarize_seeds(args: argparse.Namespace) -> int:
 
 def _replay_arrivals(args: argparse.Namespace) -> int:
     """Run the replay-arrivals command with parsed arguments."""
-    from .arrival_timing import (
+    from .updater.arrival_timing import (
         build_arrival_counterfactual,
         write_arrival_counterfactual,
     )
@@ -817,7 +829,10 @@ def _replay_arrivals(args: argparse.Namespace) -> int:
 
 def _evaluate_arrivals(args: argparse.Namespace) -> int:
     """Run the evaluate-arrivals command with parsed arguments."""
-    from .arrival_timing import evaluate_arrival_counterfactual, write_arrival_evaluation
+    from .updater.arrival_timing import (
+        evaluate_arrival_counterfactual,
+        write_arrival_evaluation,
+    )
 
     diagnostics = evaluate_arrival_counterfactual(
         prediction_path=args.predictions,
@@ -833,7 +848,7 @@ def _evaluate_arrivals(args: argparse.Namespace) -> int:
 
 def _build_scientific_audit(args: argparse.Namespace) -> int:
     """Run the build-scientific-audit command with parsed arguments."""
-    from .scientific_audit import build_scientific_audit, write_scientific_audit
+    from .evaluation.scientific_audit import build_scientific_audit, write_scientific_audit
 
     audit = build_scientific_audit(
         seed_summary=args.seed_summary,
@@ -849,7 +864,7 @@ def _build_scientific_audit(args: argparse.Namespace) -> int:
 
 def _build_satellite_crop_worklist(args: argparse.Namespace) -> int:
     """Run the build-satellite-crop-worklist command with parsed arguments."""
-    from .satellite_crops import (
+    from .observations.satellite_crops import (
         build_satellite_crop_worklist,
         write_satellite_crop_worklist,
     )
@@ -867,7 +882,7 @@ def _build_satellite_crop_worklist(args: argparse.Namespace) -> int:
 
 def _run_satellite_crops(args: argparse.Namespace) -> int:
     """Run the run-satellite-crops command with parsed arguments."""
-    from .satellite_crops import run_satellite_crop_worklist
+    from .observations.satellite_crops import run_satellite_crop_worklist
 
     state = run_satellite_crop_worklist(
         worklist_path=args.worklist,
@@ -981,7 +996,7 @@ def _validate_existing_inspection_batches(
 
 def _build_manifest(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Build the provisional product index from filenames (Phase 1 implemented behavior)."""
-    from .manifest import IndexerConfig, build_manifest, write_manifest
+    from .observations.manifest import IndexerConfig, build_manifest, write_manifest
 
     logger = configure_logging()
     meta = new_run("build-manifest", list(argv or []), seed=getattr(args, "seed", 20260804))
@@ -1050,7 +1065,7 @@ def _inspect_netcdf(args: argparse.Namespace, argv: list[str] | None) -> int:
     """
     from concurrent.futures import ProcessPoolExecutor
 
-    from .inspect_nc import (
+    from .observations.inspect_nc import (
         INSPECTION_SOURCE_DIRS,
         discover_netcdf_files,
         finalize_inspection_batches,
@@ -1299,7 +1314,7 @@ def _build_targets(args: argparse.Namespace, argv: list[str] | None) -> int:
     complete-storm split map. Target fields never enter ObservationRecord/inputs/centers/
     normalization/splits (hard guard in aifs_tcint.targets.write_targets).
     """
-    from .targets import build_targets, load_splits, write_targets
+    from .data.targets import build_targets, load_splits, write_targets
 
     logger = configure_logging()
     meta = new_run("build-targets", list(argv or []), seed=getattr(args, "seed", 20260804))
@@ -1350,7 +1365,7 @@ def _build_targets(args: argparse.Namespace, argv: list[str] | None) -> int:
 
 def _audit_modality_splits(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Build the bounded GEO/PMW/SAR modality-by-split audit."""
-    from .modality_audit import build_modality_audit, write_modality_audit
+    from .evaluation.modality_audit import build_modality_audit, write_modality_audit
 
     logger = configure_logging()
     meta = new_run(
@@ -1397,7 +1412,7 @@ def _audit_modality_splits(args: argparse.Namespace, argv: list[str] | None) -> 
 
 def _audit_temporal(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Audit an explicit small raw GEO/PMW/SAR sample for temporal provenance."""
-    from .temporal_audit import (
+    from .evaluation.temporal_audit import (
         audit_temporal_samples,
         load_sample_selection,
         write_temporal_audit,
@@ -1440,7 +1455,7 @@ def _audit_temporal(args: argparse.Namespace, argv: list[str] | None) -> int:
 
 def _build_preprocessing_bridge(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Join completed temporal and rolling-origin artifacts at the fit boundary."""
-    from .preprocessing_bridge import (
+    from .data.preprocessing_bridge import (
         build_preprocessing_bridge,
         load_feature_input,
         write_preprocessing_bridge,
@@ -1520,7 +1535,7 @@ def _build_preprocessing_bridge(args: argparse.Namespace, argv: list[str] | None
 
 def _ingest_operational_fixes(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Ingest a bounded official ATCF A-deck without inferring dissemination timing."""
-    from .operational_fixes import (
+    from .fixes.operational_fixes import (
         build_operational_fix_evidence,
         write_operational_fix_evidence,
     )
@@ -1587,7 +1602,7 @@ def _ingest_operational_fixes(args: argparse.Namespace, argv: list[str] | None) 
 
 def _acquire_operational_fixes(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Inventory the complete storm universe or resume public NHC downloads."""
-    from .operational_acquisition import (
+    from .fixes.operational_acquisition import (
         build_inventory,
         download_sources,
         load_manifest,
@@ -1648,7 +1663,7 @@ def _acquire_operational_fixes(args: argparse.Namespace, argv: list[str] | None)
 
 def _index_operational_fixes(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Build the fail-closed dataset-wide NHC CARQ index."""
-    from .operational_index import (
+    from .fixes.operational_index import (
         build_nhc_operational_fix_index,
         write_nhc_operational_fix_index,
     )
@@ -1689,7 +1704,7 @@ def _index_operational_fixes(args: argparse.Namespace, argv: list[str] | None) -
 
 def _prepare_operational_fix_replay(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Prepare indexed NHC fixes for replay while retaining their unverified status."""
-    from .operational_replay import (
+    from .fixes.operational_replay import (
         OperationalReplayError,
         prepare_operational_fix_replay,
         write_operational_fix_replay_preparation,
@@ -1738,7 +1753,7 @@ def _prepare_operational_fix_replay(args: argparse.Namespace, argv: list[str] | 
 
 def _promote_operational_fixes(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Join independent availability evidence without fabricating missing evidence."""
-    from .operational_availability import (
+    from .fixes.operational_availability import (
         promote_operational_fixes,
         write_operational_fix_promotion,
     )
@@ -1784,7 +1799,7 @@ def _build_operational_fix_causal_feed(
     """Adapt only validated promoted fixes into causal episode snapshots."""
     from datetime import datetime
 
-    from .operational_causal_adapter import (
+    from .fixes.operational_causal_adapter import (
         build_operational_fix_causal_adapter,
         write_operational_fix_causal_adapter,
     )
@@ -1844,7 +1859,7 @@ def _build_operational_fix_causal_feed(
 
 def _generate_hindcasts(args: argparse.Namespace, argv: list[str] | None) -> int:
     """Prepare or execute the single pinned AIFS-Single 2023 pilot."""
-    from .aifs_pilot import (
+    from .forecast.aifs_pilot import (
         AIFSPilotError,
         execute_aifs_pilot,
         prepare_aifs_pilot,
@@ -1888,13 +1903,13 @@ def _track_aifs(args: argparse.Namespace, argv: list[str] | None) -> int:
 
     from netCDF4 import Dataset
 
-    from .anchors import (
+    from .data.anchors import (
         AIFSAnchorContext,
         AIFSTrackPoint,
         load_aifs_anchor_context,
         write_aifs_anchor_context,
     )
-    from .tempest_tracker import (
+    from .forecast.tempest_tracker import (
         REQUIRED_FORECAST_FIELDS,
         TEMPEST_RELEASE,
         TEMPEST_SOURCE_REVISION,
@@ -2064,7 +2079,7 @@ def _track_aifs(args: argparse.Namespace, argv: list[str] | None) -> int:
     causal_config = config.get("causal_episode", {})
     promotion = causal_config.get("promotion")
     if promotion:
-        from .operational_causal_adapter import (
+        from .fixes.operational_causal_adapter import (
             build_operational_fix_causal_adapter,
             write_operational_fix_causal_adapter,
         )

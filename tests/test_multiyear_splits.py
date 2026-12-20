@@ -7,14 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.aifs_bulk import MULTIYEAR_INVENTORY_PRODUCT, MULTIYEAR_INVENTORY_SCHEMA
 from aifs_tcint.cli import build_parser
-from aifs_tcint.multiyear_splits import (
+from aifs_tcint.data.multiyear_splits import (
     STUDY_YEARS,
     build_multiyear_split_protocol,
     write_multiyear_split_protocol,
 )
-from aifs_tcint.preprocessing import PreprocessingError
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.forecast.aifs_bulk import (
+    MULTIYEAR_INVENTORY_PRODUCT,
+    MULTIYEAR_INVENTORY_SCHEMA,
+)
 
 
 def _inventory(path: Path, season: int, storm_id: str) -> Path:

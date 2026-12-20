@@ -9,21 +9,25 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.anchors import AIFSAnchorContext, AIFSTrackPoint, write_aifs_anchor_context
 from aifs_tcint.cli import build_parser
-from aifs_tcint.operational_availability import (
+from aifs_tcint.data.anchors import (
+    AIFSAnchorContext,
+    AIFSTrackPoint,
+    write_aifs_anchor_context,
+)
+from aifs_tcint.fixes.operational_availability import (
     AVAILABILITY_EVIDENCE_PRODUCT,
     AVAILABILITY_EVIDENCE_SCHEMA,
     promote_operational_fixes,
     write_operational_fix_promotion,
 )
-from aifs_tcint.operational_causal_adapter import (
+from aifs_tcint.fixes.operational_causal_adapter import (
     OperationalCausalAdapterError,
     build_operational_fix_causal_adapter,
     load_operational_fix_causal_adapter,
     write_operational_fix_causal_adapter,
 )
-from aifs_tcint.operational_replay import load_operational_fix_replay_preparation
+from aifs_tcint.fixes.operational_replay import load_operational_fix_replay_preparation
 from aifs_tcint.paths import workspace_root
 
 PROMOTION_DIR = Path("outputs/operational-fixes/20260809T034951063130Z/promotion")

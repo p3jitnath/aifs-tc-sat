@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from aifs_tcint.intermittent_replay import (
+from aifs_tcint.updater.intermittent_replay import (
     MULTIYEAR_REPLAY_SCHEDULE_SCHEMA,
     IntermittentAvailabilityScenario,
     schedule_episode,

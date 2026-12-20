@@ -11,8 +11,9 @@ from threading import Event
 
 import pytest
 
-from aifs_tcint import aifs_bulk
-from aifs_tcint.aifs_bulk import (
+from aifs_tcint.cli import build_parser
+from aifs_tcint.forecast import aifs_bulk
+from aifs_tcint.forecast.aifs_bulk import (
     BULK_PRODUCT,
     BULK_SCHEMA,
     AIFSBulkError,
@@ -25,8 +26,7 @@ from aifs_tcint.aifs_bulk import (
     write_bulk_preflight,
     write_cycle_inventory,
 )
-from aifs_tcint.cli import build_parser
-from aifs_tcint.tempest_tracker import read_stitched_csv
+from aifs_tcint.forecast.tempest_tracker import read_stitched_csv
 
 TEST_STOP_AT = "2999-12-31T23:59:59Z"
 

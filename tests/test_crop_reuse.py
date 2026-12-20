@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.satellite_crops import CROP_WORKLIST_SCHEMA, SATELLITE_CROP_SCHEMA
-from aifs_tcint.updater_episodes import _load_crop_events
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.observations.satellite_crops import CROP_WORKLIST_SCHEMA, SATELLITE_CROP_SCHEMA
+from aifs_tcint.updater.updater_episodes import _load_crop_events
 
 
 def _write_crop(root: Path, payload: bytes, *, event_id: str = "event-1") -> None:

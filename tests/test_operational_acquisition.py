@@ -9,8 +9,8 @@ from urllib.error import URLError
 
 import pytest
 
-import aifs_tcint.operational_acquisition as acquisition
-from aifs_tcint.operational_acquisition import (
+import aifs_tcint.fixes.operational_acquisition as acquisition
+from aifs_tcint.fixes.operational_acquisition import (
     OperationalAcquisitionError,
     build_inventory,
     download_sources,

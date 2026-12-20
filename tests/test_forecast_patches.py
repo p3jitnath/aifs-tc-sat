@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 from netCDF4 import Dataset
 
-import aifs_tcint.forecast_patches as forecast_patches
+import aifs_tcint.forecast.forecast_patches as forecast_patches
 from aifs_tcint.cli import build_parser
-from aifs_tcint.forecast_patches import (
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.forecast.forecast_patches import (
     MULTIYEAR_PATCH_WORKLIST_SCHEMA,
     PATCH_ARTIFACT_SCHEMA,
     PATCH_WORKLIST_SCHEMA,
@@ -23,7 +24,6 @@ from aifs_tcint.forecast_patches import (
     run_forecast_patch_worklist,
     write_forecast_patch_worklist,
 )
-from aifs_tcint.preprocessing import PreprocessingError
 
 REAL_RESULT = Path(
     "outputs/aifs-bulk/2023-real/cycles/2023-2023102418/attempt-0001/result.json"
@@ -207,7 +207,7 @@ def test_worklist_recovers_valid_storm_from_partial_cycle(confined_tmp, monkeypa
         }
 
     monkeypatch.setattr(
-        "aifs_tcint.forecast_patches.load_effective_bulk_result",
+        "aifs_tcint.forecast.forecast_patches.load_effective_bulk_result",
         load_partial_result,
     )
 

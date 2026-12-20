@@ -1,5 +1,5 @@
 """Tests for the optional deterministic inspection->manifest enrichment join
-(aifs_tcint.enrich) and its wiring into the manifest indexer.
+(aifs_tcint.observations.enrich) and its wiring into the manifest indexer.
 
 Synthetic contract tests build provisional ``ObservationRecord`` rows and inspection dicts
 that mimic the ``inspect_nc.write_inspections`` artifact, pinning the preserve/populate
@@ -15,14 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.enrich import (
+from aifs_tcint.observations.enrich import (
     EnrichmentError,
     _iter_json_array,
     enrich_observations,
     load_compact_inspections,
     load_inspections,
 )
-from aifs_tcint.manifest import IndexerConfig, build_manifest
+from aifs_tcint.observations.manifest import IndexerConfig, build_manifest
 from aifs_tcint.paths import data_root, workspace_root
 from aifs_tcint.schema import Modality, ObservationRecord
 
@@ -181,7 +181,7 @@ def _write_audit(
     """Write a sibling ``audit.json`` completion marker shaped like the real inspector
     audit (``inspect_nc._build_audit``). Defaults to a valid completed-inspection audit;
     callers override ``product``/``inspector_version`` to exercise rejection paths."""
-    from aifs_tcint.inspect_nc import INSPECTION_AUDIT_PRODUCT, INSPECTOR_VERSION
+    from aifs_tcint.observations.inspect_nc import INSPECTION_AUDIT_PRODUCT, INSPECTOR_VERSION
 
     audit = {
         "product": product if product is not None else INSPECTION_AUDIT_PRODUCT,

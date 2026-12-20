@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aifs_tcint.updater_episodes import UPDATER_EPISODE_SCHEMA
+from aifs_tcint.updater.updater_episodes import UPDATER_EPISODE_SCHEMA
 
 ROOT = Path("outputs/updater-episodes/2023-unified-v1")
 

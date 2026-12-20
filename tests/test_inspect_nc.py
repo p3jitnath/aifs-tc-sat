@@ -1,4 +1,4 @@
-"""Tests for the metadata-only NetCDF content inspector (aifs_tcint.inspect_nc).
+"""Tests for the metadata-only NetCDF content inspector (aifs_tcint.observations.inspect_nc).
 
 Synthetic contract tests build tiny NetCDF files that mimic each modality's schema so
 the contract (channels, exclusions, coordinates, time/coverage, no causal center, no
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aifs_tcint.inspect_nc import (
+from aifs_tcint.observations.inspect_nc import (
     INSPECTOR_VERSION,
     InspectionError,
     _check_no_exposed_exclusions,
@@ -729,7 +729,7 @@ class TestLeakageGuard:
         """assert statements are stripped under ``python -O``; the guard must still
         raise. Run in a subprocess with -O to prove it."""
         code = (
-            "from aifs_tcint.inspect_nc import "
+            "from aifs_tcint.observations.inspect_nc import "
             "_check_no_exposed_exclusions, InspectionError\n"
             "try:\n"
             "    _check_no_exposed_exclusions(['msw_ibt'], {})\n"

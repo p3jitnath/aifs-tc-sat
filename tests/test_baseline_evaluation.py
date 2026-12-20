@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.baseline_evaluation import build_baseline_diagnostics
+from aifs_tcint.baseline.baseline_evaluation import build_baseline_diagnostics
 
 
 @pytest.mark.skipif(

@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint import modality_audit
-from aifs_tcint.manifest import EXCLUSION_COLUMNS, OBSERVATION_COLUMNS
-from aifs_tcint.splits import COUNTS_COLUMNS, FOLDS, ROLES, SPLITS_COLUMNS
+from aifs_tcint.data.splits import COUNTS_COLUMNS, FOLDS, ROLES, SPLITS_COLUMNS
+from aifs_tcint.evaluation import modality_audit
+from aifs_tcint.observations.manifest import EXCLUSION_COLUMNS, OBSERVATION_COLUMNS
 
 
 def _manifest_row(

@@ -1,4 +1,4 @@
-"""Tests for the IBTrACS target-only index + RI-by-split audit (aifs_tcint.targets).
+"""Tests for the IBTrACS target-only index + RI-by-split audit (aifs_tcint.data.targets).
 
 Resolution/contract tests use synthetic IBTrACS-shaped CSVs (header + units row + data
 rows) written into the in-workspace ``confined_tmp`` fixture so the confined input reads
@@ -30,8 +30,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aifs_tcint import splits, targets
-from aifs_tcint.manifest import OBSERVATION_COLUMNS
+from aifs_tcint.data import splits, targets
+from aifs_tcint.observations.manifest import OBSERVATION_COLUMNS
 from aifs_tcint.paths import data_root, workspace_root
 from aifs_tcint.schema import ForecastEpisode, ForecastResult
 

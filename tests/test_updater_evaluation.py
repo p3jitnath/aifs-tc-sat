@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from aifs_tcint.updater_evaluation import _paired_bootstrap, _storm_scores, _summary
+from aifs_tcint.evaluation.updater_evaluation import _paired_bootstrap, _storm_scores, _summary
 
 
 def _frame() -> pd.DataFrame:

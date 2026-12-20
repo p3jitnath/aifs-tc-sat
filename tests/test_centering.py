@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from aifs_tcint.centering import (
+from aifs_tcint.observations.centering import (
     CenterCandidate,
     candidate_from_observation_record,
     select_center,

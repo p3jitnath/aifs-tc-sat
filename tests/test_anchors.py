@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.anchors import (
+from aifs_tcint.data.anchors import (
     AIFSAnchorContext,
     AIFSAnchorError,
     AIFSTrackPoint,
     load_aifs_anchor_context,
     write_aifs_anchor_context,
 )
-from aifs_tcint.episodes import build_causal_snapshots, resolve_availability
+from aifs_tcint.data.episodes import build_causal_snapshots, resolve_availability
 from aifs_tcint.paths import workspace_root
 from aifs_tcint.schema import (
     AvailabilityScenario,

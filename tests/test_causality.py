@@ -2,7 +2,7 @@
 
 These tests exercise the causal boundary of the *current* public APIs only:
 ``ObservationRecord``, ``AvailabilityScenario``, ``select_available``, the
-``aifs_tcint.splits`` outputs, and the serialization/schema column contracts. They
+``aifs_tcint.data.splits`` outputs, and the serialization/schema column contracts. They
 do not invent placeholder production APIs. Where a requested behavior has no
 implementation API, the strongest available boundary test is encoded and the gap
 is noted in the class docstring and the session report.
@@ -31,8 +31,8 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint import splits
-from aifs_tcint.manifest import (
+from aifs_tcint.data import splits
+from aifs_tcint.observations.manifest import (
     EXCLUSION_COLUMNS,
     LEAKAGE_COLUMNS,
     OBSERVATION_COLUMNS,

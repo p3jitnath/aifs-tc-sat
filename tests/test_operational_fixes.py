@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-import aifs_tcint.operational_fixes as operational_fixes
-from aifs_tcint.centering import candidate_from_observation_record, select_center
-from aifs_tcint.operational_fixes import (
+import aifs_tcint.fixes.operational_fixes as operational_fixes
+from aifs_tcint.evaluation.temporal_audit import load_verified_observations
+from aifs_tcint.fixes.operational_fixes import (
     OperationalFixError,
     build_operational_fix_evidence,
     load_acquisition_manifest,
@@ -22,8 +22,8 @@ from aifs_tcint.operational_fixes import (
     parse_atcf_a_deck,
     write_operational_fix_evidence,
 )
+from aifs_tcint.observations.centering import candidate_from_observation_record, select_center
 from aifs_tcint.paths import workspace_root
-from aifs_tcint.temporal_audit import load_verified_observations
 
 RAW_DECK = workspace_root() / "data/operational-fixes/raw/nhc/2023/aep082023.dat.gz"
 ACQUISITION_MANIFEST = workspace_root() / "data/operational-fixes/acquisition_manifest.json"
@@ -284,7 +284,7 @@ def test_matching_uses_explicit_observation_availability_not_acquisition_end():
         observation,
         available_at=observation.acquisition_end + timedelta(hours=12),
     )
-    from aifs_tcint.operational_fixes import _match_row
+    from aifs_tcint.fixes.operational_fixes import _match_row
 
     row = _match_row(observation, fix)
     assert row["satellite_available_at"] == observation.available_at.isoformat()

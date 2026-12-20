@@ -12,31 +12,35 @@ import pytest
 import torch
 from torch import nn
 
-from aifs_tcint.baseline_models import PatchResidualCNN, _standardize_cnn_inputs
-from aifs_tcint.correction_crossfit import _fixed_epoch_cnn, assign_crossfit_storms
-from aifs_tcint.correction_ensemble import select_correction_ensemble
-from aifs_tcint.correction_evaluation import paired_correction_intervals
-from aifs_tcint.correction_features import (
+from aifs_tcint.baseline.baseline_models import PatchResidualCNN, _standardize_cnn_inputs
+from aifs_tcint.corrections.correction_crossfit import _fixed_epoch_cnn, assign_crossfit_storms
+from aifs_tcint.corrections.correction_ensemble import select_correction_ensemble
+from aifs_tcint.corrections.correction_evaluation import paired_correction_intervals
+from aifs_tcint.corrections.correction_features import (
     CORRECTION_FEATURE_NAMES,
     CORRECTION_FEATURE_SCHEMA,
     _query_features,
     _sha256,
 )
-from aifs_tcint.correction_inference import (
+from aifs_tcint.corrections.correction_inference import (
     freeze_correction_recipe,
     predict_correction_recipe,
     verify_correction_recipe,
 )
-from aifs_tcint.correction_models import GATE_METRICS, fit_tree_correction, score_correction
-from aifs_tcint.correction_neural import (
+from aifs_tcint.corrections.correction_models import (
+    GATE_METRICS,
+    fit_tree_correction,
+    score_correction,
+)
+from aifs_tcint.corrections.correction_neural import (
     NeuralIntensityCorrection,
     _predict_residuals,
     _transform_features,
     fit_neural_correction,
 )
-from aifs_tcint.correction_stacking import fit_stacked_correction
-from aifs_tcint.preprocessing import PreprocessingError
-from aifs_tcint.updater_evaluation import _storm_scores, _summary
+from aifs_tcint.corrections.correction_stacking import fit_stacked_correction
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.evaluation.updater_evaluation import _storm_scores, _summary
 
 
 @pytest.fixture

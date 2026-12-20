@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aifs_tcint.baseline_dataset import (
+from aifs_tcint.baseline.baseline_dataset import (
     BASELINE_FEATURE_NAMES,
     KNOTS_PER_METRE_PER_SECOND,
     MULTIYEAR_BASELINE_DATASET_SCHEMA,
@@ -21,8 +21,8 @@ from aifs_tcint.baseline_dataset import (
     _protocol_assignments,
     write_baseline_dataset,
 )
-from aifs_tcint.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
-from aifs_tcint.preprocessing import PreprocessingError
+from aifs_tcint.data.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
+from aifs_tcint.data.preprocessing import PreprocessingError
 
 DATASET_ROOT = Path("outputs/baseline-datasets/2023-unified-v1")
 

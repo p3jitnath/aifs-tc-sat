@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import torch
 
-from aifs_tcint.multimodal_updater import CausalMultimodalUpdater, UpdaterEvent
-from aifs_tcint.preprocessing import PreprocessingError
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.updater.multimodal_updater import CausalMultimodalUpdater, UpdaterEvent
 
 AS_OF = datetime(2023, 8, 1, 6, tzinfo=UTC)
 

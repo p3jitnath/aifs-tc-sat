@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.fix_events import (
+from aifs_tcint.data.preprocessing import PreprocessingError
+from aifs_tcint.fixes.fix_events import (
     FIX_EVENT_SCHEMA,
     MULTIYEAR_FIX_EVENT_SCHEMA,
     build_fix_events,
     write_fix_events,
 )
-from aifs_tcint.preprocessing import PreprocessingError
 
 
 def _atcf_line(dtg: str, *, tau: int = 0, radius: str = "34") -> str:

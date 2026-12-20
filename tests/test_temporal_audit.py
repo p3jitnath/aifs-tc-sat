@@ -9,10 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.episodes import build_causal_snapshots, resolve_availability
-from aifs_tcint.paths import PathConfinementError
-from aifs_tcint.schema import AvailabilityScenario, Modality, ObservationRecord
-from aifs_tcint.temporal_audit import (
+from aifs_tcint.data.episodes import build_causal_snapshots, resolve_availability
+from aifs_tcint.evaluation.temporal_audit import (
     TemporalAuditError,
     audit_temporal_samples,
     evaluate_temporal_evidence,
@@ -20,6 +18,8 @@ from aifs_tcint.temporal_audit import (
     load_verified_observations,
     write_temporal_audit,
 )
+from aifs_tcint.paths import PathConfinementError
+from aifs_tcint.schema import AvailabilityScenario, Modality, ObservationRecord
 
 BASE = datetime(2024, 9, 1, 12, 0, tzinfo=UTC)
 

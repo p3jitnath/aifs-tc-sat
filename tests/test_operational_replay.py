@@ -10,18 +10,18 @@ from pathlib import Path
 
 import pytest
 
-from aifs_tcint.operational_fixes import AtcfOperationalFix, OperationalFixError
-from aifs_tcint.operational_index import (
+from aifs_tcint.data.preprocessing_bridge import load_completed_splits
+from aifs_tcint.fixes.operational_fixes import AtcfOperationalFix, OperationalFixError
+from aifs_tcint.fixes.operational_index import (
     NHCOperationalFixIndex,
     load_published_nhc_operational_fix_index,
 )
-from aifs_tcint.operational_replay import (
+from aifs_tcint.fixes.operational_replay import (
     OperationalReplayError,
     build_operational_fix_replay_preparation,
     load_operational_fix_replay_preparation,
     write_operational_fix_replay_preparation,
 )
-from aifs_tcint.preprocessing_bridge import load_completed_splits
 
 INDEX_DIR = Path("outputs/operational-fixes/nhc-index-v2")
 REPLAY_DIR = Path("outputs/operational-fixes/20260809T032527907382Z/replay-preparation")

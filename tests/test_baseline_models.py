@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aifs_tcint import baseline_models
-from aifs_tcint.baseline_dataset import MULTIYEAR_BASELINE_DATASET_SCHEMA
-from aifs_tcint.baseline_models import (
+from aifs_tcint.baseline import baseline_models
+from aifs_tcint.baseline.baseline_dataset import MULTIYEAR_BASELINE_DATASET_SCHEMA
+from aifs_tcint.baseline.baseline_models import (
     BaselineData,
     load_baseline_data,
     predict_baseline_fold_all,
@@ -20,7 +20,7 @@ from aifs_tcint.baseline_models import (
     train_baseline_fold,
     train_baseline_temporal,
 )
-from aifs_tcint.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
+from aifs_tcint.data.multiyear_splits import MULTIYEAR_SPLIT_SCHEMA
 
 
 def _synthetic_data() -> BaselineData:
