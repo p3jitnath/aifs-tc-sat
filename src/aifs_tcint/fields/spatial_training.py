@@ -11,43 +11,11 @@ import torch
 
 from ..paths import confine
 from .spatial_archive import SPATIAL
+from .spatial_batches import IssuedForecasts
 from .spatial_inputs import ForecastTiles, Verification
 from .spatial_model import SpatialUNet
 
 DEFAULT = ("state", "texture", "start", "earlier", "background", "previous", "lagged", "end")
-
-
-def _forward(model, inputs, context, rows):
-    """Accumulate signed residuals in float32 after low-precision convolutions."""
-    planes = inputs[rows].contiguous(memory_format=torch.channels_last)
-    if planes.is_cuda:
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            return model(planes.bfloat16(), context[rows])
-    return model(planes.float(), context[rows])
-
-
-@torch.no_grad()
-def predict(model, inputs, context, rows, batch=192):
-    """Predict residuals in row order and without access to supervision.
-
-    Parameters
-    ----------
-    model : torch.nn.Module
-        Spatial correction network.
-    inputs, context : torch.Tensor
-        Spatial planes and scalar features in forecast order.
-    rows : torch.Tensor
-        Indices of forecasts to process.
-    batch : int, optional
-        Maximum number of forecasts per pass.
-
-    Returns
-    -------
-    torch.Tensor
-        Normalized increments in the requested order.
-    """
-    model.eval()
-    return torch.cat([_forward(model, inputs, context, idx) for idx in rows.split(batch)])
 
 
 def train(
@@ -61,6 +29,8 @@ def train(
     batch: int = 128,
     lr: float = 0.002,
     device: str = "cuda",
+    mode: str = "observed",
+    operators: bool = True,
 ) -> None:
     """Optimize a field model with a moving average of the trainable parameters.
 
@@ -84,6 +54,11 @@ def train(
         Peak learning rate of the cosine schedule.
     device : str, optional
         Torch device.
+    mode : str, optional
+        Control for forecast-only training, fixes for CARQ, or observed
+        for both fixes and satellite images.
+    operators : bool, optional
+        Estimate local movement and smoothing in addition to residuals.
     """
     out = confine(SPATIAL / "models" / name)
     out.mkdir(parents=True, exist_ok=False)
@@ -91,11 +66,12 @@ def train(
     torch.set_float32_matmul_precision("high")
     tiles = ForecastTiles("development", device)
     labels = Verification(tiles)
-    inputs = tiles.features(families)
-    tiles.planes.clear()
+    bank = IssuedForecasts(
+        tiles, "development", families, operators, observed=mode != "control"
+    )
     print(
         "input",
-        inputs.shape,
+        bank.inputs.shape,
         "fit",
         len(labels.train),
         "validation",
@@ -105,8 +81,9 @@ def train(
         flush=True,
     )
     architecture = dict(
-        channels=inputs.size(1),
-        context=tiles.context.size(1),
+        channels=bank.channels,
+        context=bank.features,
+        operators=operators,
         width=width,
         depth=depth,
         dropout=dropout,
@@ -119,12 +96,13 @@ def train(
         batch=batch,
         lr=lr,
         architecture=architecture,
+        mode=mode,
     )
     (out / "settings.json").write_text(json.dumps(config, indent=2) + "\n")
     model = SpatialUNet(**architecture).to(device, memory_format=torch.channels_last)
     ema = copy.deepcopy(model).requires_grad_(False)
     optimizer = torch.optim.AdamW(
-        model.parameters(), lr=lr, weight_decay=0.025, fused=inputs.is_cuda
+        model.parameters(), lr=lr, weight_decay=0.025, fused=bank.inputs.is_cuda
     )
     schedule = torch.optim.lr_scheduler.OneCycleLR(
         optimizer,
@@ -144,7 +122,8 @@ def train(
         losses = []
         for idx in order.split(batch):
             optimizer.zero_grad(set_to_none=True)
-            residual = _forward(model, inputs, tiles.context, idx)
+            rows = bank.select(idx, torch.rand(len(idx), device=device))
+            residual = bank.forward(model, rows, mode)
             mask = labels.mask[idx]
             error = (residual - labels.target[idx]).square()
             loss = ((error * mask).sum((2, 3)) / mask.sum((2, 3))).mean()
@@ -156,8 +135,7 @@ def train(
             step += 1
             with torch.no_grad():
                 torch._foreach_lerp_(tracked, live, max(0.015, 2 / (step + 1)))
-        estimated = predict(ema, inputs, tiles.context, labels.valid)
-        metrics = labels.score(estimated)
+        metrics = bank.validation(ema, labels, mode)
         score = metrics.mean().item()
         reduction = 100 * (1 - score / labels.reference.mean().item())
         surface = 100 * (1 - metrics[20:23].sum() / labels.reference[20:23].sum()).item()
@@ -202,4 +180,6 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=0.002)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--families", nargs="+", default=DEFAULT)
+    parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")
+    parser.add_argument("--operators", action=argparse.BooleanOptionalAction, default=True)
     train(**vars(parser.parse_args()))

@@ -7,6 +7,7 @@ import pandas as pd
 import torch
 from torch.nn import functional as F
 
+from ..baseline.baseline_dataset import BASELINE_FEATURE_NAMES
 from ..paths import confine
 from .field_archive import ROOT, inventory
 from .field_data import OUTPUTS
@@ -32,6 +33,35 @@ def storm_weights(storm: pd.Series, counts: np.ndarray) -> np.ndarray:
     total = mass.groupby(storm.reset_index(drop=True)).transform("sum")
     mass = (mass / total).fillna(0)
     return mass.to_numpy() / max(mass.sum(), 1)
+
+
+def forecast_context(context: np.ndarray) -> np.ndarray:
+    """Restrict the spatial control to raw forecast variables.
+
+    Parameters
+    ----------
+    context : numpy.ndarray
+        Archived context matrix, including observation-derived columns.
+
+    Returns
+    -------
+    numpy.ndarray
+        Lead, intensity, intensity tendency, position and motion from AIFS.
+        CARQ, satellite measurements and missingness indicators are excluded.
+    """
+    names = (
+        "lead_hours",
+        "raw_aifs_wind_kt",
+        "raw_aifs_pressure_hpa",
+        "aifs_wind_change_kt",
+        "aifs_pressure_change_hpa",
+        "aifs_latitude_deg",
+        "aifs_longitude_sin",
+        "aifs_longitude_cos",
+        "aifs_motion_east_kmh",
+        "aifs_motion_north_kmh",
+    )
+    return context[:, [BASELINE_FEATURE_NAMES.index(key) for key in names]]
 
 
 def solar_context(times: pd.Series, centers: np.ndarray) -> np.ndarray:
@@ -108,9 +138,8 @@ class ForecastTiles:
         self.steps = self._tensor(self.rows.patch_time_index.to_numpy(copy=True))
         with np.load(self.source / "predictors.npz") as values:
             self.centers = values["centers"][ids]
-            # Only fixed anchor features are shared across queries for one sample.
             positions = self.queries.groupby("sample_index", sort=True).as_of_time.idxmin()
-            fixed = values["context"][positions][:, np.r_[:16, 309:327]]
+            fixed = forecast_context(values["context"][positions])
         context = self._tensor(
             np.column_stack([fixed, solar_context(self.rows.valid_time, self.centers)])
         ).float()

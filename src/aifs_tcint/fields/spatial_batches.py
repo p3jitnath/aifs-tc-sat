@@ -1,0 +1,138 @@
+"""Sample actual reissues while preserving the original forecast and valid time."""
+
+from __future__ import annotations
+
+import numpy as np
+import torch
+
+from .spatial_inputs import ForecastTiles
+from .spatial_model import local_operators
+from .spatial_updates import Observations
+
+
+class IssuedForecasts:
+    """Prepare AIFS, operational fixes and satellite inputs independently of labels.
+
+    Parameters
+    ----------
+    tiles : ForecastTiles
+        Forecast-only archive with a mapping from issues to unique fields.
+    period : str
+        Development or test split.
+    families : tuple of str
+        Forecast predictor groups.
+    operators : bool
+        Precompute normalized spatial operators.
+    observed : bool, optional
+        Load operational observations. Disable for a forecast-only control.
+    """
+
+    def __init__(
+        self,
+        tiles: ForecastTiles,
+        period: str,
+        families: tuple[str, ...],
+        operators: bool,
+        observed: bool = True,
+    ):
+        """Cache the input images and forecast-to-query index for a single experiment."""
+        self.tiles = tiles
+        self.observations = Observations(period, tiles) if observed else None
+        self.inputs = tiles.features(families)
+        tiles.planes.clear()
+        self.context = tiles.context
+        self.sample = tiles._tensor(tiles.mapping)
+        self.count = tiles._tensor(tiles.counts)
+        self.start = self.count.cumsum(0) - self.count
+        self.order = tiles._tensor(np.argsort(tiles.mapping, kind="stable"))
+        self.stencils = None
+        if operators:
+            self.stencils = torch.empty(
+                (len(tiles.ids), 4, 28, 32, 32), device=tiles.device, dtype=torch.float16
+            )
+            for start in range(0, len(tiles.ids), 384):
+                sl = slice(start, start + 384)
+                self.stencils[sl] = local_operators(tiles.raw[sl], tiles.scales).clamp(-12, 12)
+        self.channels = self.inputs.shape[1] + Observations.channels
+        self.features = self.context.shape[1] + Observations.features
+
+    def select(self, ids: torch.Tensor, quantile: torch.Tensor | float) -> torch.Tensor:
+        """Draw issue rows from within each unique forecast.
+
+        Parameters
+        ----------
+        ids : torch.Tensor
+            Indices into the forecast bank.
+        quantile : torch.Tensor or float
+            Fractional position within each forecast's issue list in [0, 1).
+
+        Returns
+        -------
+        torch.Tensor
+            Absolute query row indices, one per supplied forecast.
+        """
+        return self.order[self.start[ids] + (self.count[ids] * quantile).long()]
+
+    def forward(self, model, rows, mode):
+        """Calculate a normalized residual without any verification inputs.
+
+        Parameters
+        ----------
+        model : torch.nn.Module
+            Spatial network.
+        rows : torch.Tensor
+            Query indices.
+        mode : str
+            Control, fixes or observed.
+
+        Returns
+        -------
+        torch.Tensor
+            Residual fields at the original issue coordinates.
+        """
+        ids = self.sample[rows]
+        if mode == "control":
+            images = self.inputs.new_zeros(len(rows), Observations.channels, 32, 32)
+            context = self.context.new_zeros(len(rows), Observations.features)
+        elif self.observations is not None:
+            images, context = self.observations.inputs(rows, mode)
+        else:
+            raise ValueError("Observations were not loaded")
+        planes = torch.cat((self.inputs[ids], images), dim=1)
+        planes = planes.contiguous(memory_format=torch.channels_last)
+        scalars = torch.cat((self.context[ids], context), dim=1)
+        stencils = self.stencils[ids] if self.stencils is not None else None
+        if planes.is_cuda:
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                return model(planes.bfloat16(), scalars, stencils)
+        return model(planes.float(), scalars, stencils)
+
+    @torch.no_grad()
+    def validation(self, model, labels, mode, batch=192):
+        """Screen training checkpoints using equal-frequency issue strata per forecast.
+
+        Parameters
+        ----------
+        model : torch.nn.Module
+            Candidate model with averaged weights.
+        labels : Verification
+            Independent development targets and matched query counts.
+        mode : str
+            Input condition for the experiment.
+        batch : int, optional
+            Number of reissues per forward pass.
+
+        Returns
+        -------
+        torch.Tensor
+            Approximate calibration score per channel. Final comparisons
+            replay every issue in the frozen archive.
+        """
+        model.eval()
+        scores = []
+        quantiles = (0.5,) if mode == "control" else (0.125, 0.375, 0.625, 0.875)
+        for q in quantiles:
+            rows = self.select(labels.valid, q)
+            residual = torch.cat([self.forward(model, r, mode) for r in rows.split(batch)])
+            scores.append(labels.score(residual))
+        return torch.stack(scores).mean(0)

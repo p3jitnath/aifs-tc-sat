@@ -1,0 +1,265 @@
+"""Express recent operational and satellite observations in forecast coordinates."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import torch
+from torch.nn import functional as F
+
+from .spatial_inputs import ForecastTiles
+from .spatial_observations import SENSORS, SIZE, episode_inputs
+
+
+def difference(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Compute eastward and northward displacements in quarter-degree cells.
+
+    Parameters
+    ----------
+    a, b : numpy.ndarray
+        Two arrays of longitude and latitude pairs.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wrapped horizontal displacements from b to a.
+    """
+    delta = a - b
+    delta[..., 0] = (delta[..., 0] + 180) % 360 - 180
+    return delta * 4
+
+
+def storm_position(track: np.ndarray, hours: np.ndarray) -> np.ndarray:
+    """Evaluate an AIFS trajectory at the observation time.
+
+    Parameters
+    ----------
+    track : numpy.ndarray
+        Longitude, latitude, wind and pressure for all five forecast steps.
+    hours : numpy.ndarray
+        Signed hours after initialization. For an image preceding the current
+        cycle, extrapolation is limited to one step of the forecast motion.
+
+    Returns
+    -------
+    numpy.ndarray
+        Estimated longitude and latitude of the forecast center.
+    """
+    phase = np.clip(hours / 6, -1, 4)
+    left = np.clip(np.floor(phase).astype(int), 0, 3)
+    rows = np.arange(len(hours))
+    start = track[rows, left, :2]
+    end = track[rows, left + 1, :2]
+    return start + difference(end, start) * ((phase - left) * 0.25)[:, None]
+
+
+def align_image(values: torch.Tensor, offset: torch.Tensor) -> torch.Tensor:
+    """Place a sensor image at its measured offset from the AIFS track.
+
+    Parameters
+    ----------
+    values : torch.Tensor
+        Satellite measurements and support masks on a fix-centered grid.
+    offset : torch.Tensor
+        Fix center minus forecast center, east and north in cells.
+
+    Returns
+    -------
+    torch.Tensor
+        Co-moving 32 by 32 forecast grid, zero outside observation coverage.
+    """
+    axis = torch.arange(32, device=values.device) - 15.5
+    xy = torch.stack(torch.meshgrid(axis, axis, indexing="xy"), dim=-1)
+    grid = (xy - offset[:, None, None, :]) / ((values.size(-1) - 1) * 0.5)
+    return F.grid_sample(values.float(), grid.float(), align_corners=True)
+
+
+def fix_features(track, latest, step, age, context):
+    """Compare CARQ wind, pressure, displacement, motion and size with AIFS.
+
+    Parameters
+    ----------
+    track : numpy.ndarray
+        Five forecast points per issue, longitude, latitude, knots and hPa.
+    latest : numpy.ndarray
+        Latest eligible zero-hour operational structure vectors.
+    step, age : numpy.ndarray
+        Latest fix index on the AIFS path and age in hours.
+    context : numpy.ndarray
+        Previously verified anchor and fix-history features.
+
+    Returns
+    -------
+    numpy.ndarray
+        Normalized, issue-specific observations. The first four entries
+        are displacement and six-hour motion discrepancies in forecast cells.
+    """
+    rows = np.arange(len(step))
+    current = track[rows, step]
+    nxt = track[rows, step + 1]
+    offset = difference(latest[:, :2], current[:, :2])
+    movement = difference(nxt[:, :2], current[:, :2])
+    motion = latest[:, 7:9] * (6 * 1.852 / 27.83)
+    motion[:, 0] /= np.cos(np.deg2rad(latest[:, 1]))
+    innovation = (latest[:, 2:4] - current[:, 2:4]) / [20, 15]
+    radius = latest[:, 9:] / np.repeat([120, 75, 40], 4)
+    strength = (latest[:, 2:7] - [60, 990, 1010, 180, 40]) / [35, 25, 5, 100, 30]
+    history = context[:, 311:327] / np.tile([12, 12, 2, 2], 4)
+    values = np.column_stack(
+        [
+            offset,
+            motion - movement,
+            innovation,
+            strength,
+            radius,
+            motion / 5,
+            context[:, 309:311],
+            context[:, 14:16] / [20, 15],
+            history,
+            age / 3,
+            step,
+            np.ones(len(step)),
+        ]
+    )
+    return np.nan_to_num(values, nan=0).clip(-5, 5).astype(np.float32)
+
+
+def _fix_planes(latest, features):
+    """Encode the radial structure and asymmetry of the operational fix."""
+    axis = torch.arange(32, device=latest.device) - 15.5
+    x = axis[None, None, :] - features[:, 0, None, None]
+    y = axis[None, :, None] - features[:, 1, None, None]
+    dx = x * torch.deg2rad(latest[:, 1, None, None]).cos()
+    distance = (dx.square() + y.square() + 0.25).sqrt()
+    east, north = dx / distance, y / distance
+    # Quadrants are NE, SE, SW, NW. Interpolate at the quadrant boundaries.
+    weights = (
+        torch.stack(
+            [
+                (1 + east) * (1 + north),
+                (1 + east) * (1 - north),
+                (1 - east) * (1 - north),
+                (1 - east) * (1 + north),
+            ],
+            dim=1,
+        )
+        * 0.25
+    )
+    radius = distance * (27.83 / 1.852)
+    size = latest[:, 6, None, None].clamp(10, 150)
+    wind = latest[:, 2, None, None] / 60
+    speed = wind * torch.minimum(radius / size, (size / radius).sqrt())
+    core = torch.exp(-distance.square() / 32)
+    planes = [
+        core,
+        -north * speed,
+        east * speed,
+        core * features[:, 4, None, None],
+        core * features[:, 5, None, None],
+    ]
+    for first in (9, 13, 17):
+        radii = latest[:, first : first + 4, None, None]
+        extent = (radii * weights).sum(1)
+        planes.append(torch.sigmoid((extent - radius) / 14) * (extent > 0))
+    return torch.stack(planes, 1).nan_to_num()
+
+
+class Observations:
+    """Cache issue-specific images and fix features separately from spatial targets.
+
+    Parameters
+    ----------
+    period : str
+        Development or held-out test archive.
+    tiles : ForecastTiles
+        Forecast index and issue schedule for alignment.
+    """
+
+    # Eight structure planes, two cloud frames, microwave and radar images.
+    channels = 8 + 2 * SENSORS["geo"] + SENSORS["pmw"] + SENSORS["sar"]
+    features = 48 + (channels - 8) + 2 * 4
+
+    def __init__(self, period: str, tiles: ForecastTiles):
+        """Join observations by snapshot identity and resample in storm coordinates."""
+        events, _, queries = episode_inputs(period)
+        root = tiles.path / "observed"
+        records = pd.read_csv(root / "snapshots.csv").set_index("snapshot_id")
+        snap = records.index.get_indexer(queries.snapshot_id)
+        if np.any(snap < 0):
+            raise ValueError("Missing observation snapshot")
+        self.index = tiles._tensor(snap)
+        representative = queries.reset_index().drop_duplicates("snapshot_id")
+        first = representative.set_index("snapshot_id").loc[records.index, "index"].to_numpy()
+        with np.load(root / "fixes.npz") as archive:
+            if not np.array_equal(records.index, archive["snapshot"]):
+                raise ValueError("Fix snapshot order changed")
+            latest, step, track = (archive[key] for key in ("latest", "step", "track"))
+        with np.load(tiles.source / "predictors.npz") as archive:
+            context = archive["context"][first]
+        features = fix_features(track, latest, step, context[:, 102], context)
+        self.fix = tiles._tensor(features)
+        self.structure = tiles._pack(_fix_planes(tiles._tensor(latest).float(), self.fix))
+        origin = pd.to_datetime(queries.as_of_time.iloc[first], utc=True, format="mixed")
+        planes, descriptions = [], []
+        for sensor in ("geo", "prior", "pmw", "sar"):
+            name = "geo" if sensor == "prior" else sensor
+            with np.load(root / f"{name}.npz") as archive:
+                lookup = pd.Index(archive["events"]).get_indexer(records[sensor])
+                present = np.flatnonzero(lookup >= 0)
+                selected = lookup[present]
+                centers = archive["centers"][selected]
+                images = tiles._tensor(archive["images"][selected])
+            sensors = records[sensor].iloc[present]
+            stamp = pd.to_datetime(
+                [events[k]["acquisition_end"] for k in sensors], format="mixed", utc=True
+            )
+            ages = (
+                pd.DatetimeIndex(origin.iloc[present]) - stamp
+            ).total_seconds().to_numpy() / 3600
+            if (ages < 0).any():
+                raise ValueError("Sensor arrived after issue")
+            position = storm_position(track[present], context[present, 97] - ages)
+            offset = tiles._tensor(difference(centers, position)).float()
+            if images.shape[1:] != (SENSORS[name], SIZE, SIZE):
+                raise ValueError("Unexpected sensor geometry")
+            decay_hours = {"geo": 3, "pmw": 6, "sar": 9}[name]
+            strength = tiles._tensor(np.exp(-ages / decay_hours)).float()
+            bank = torch.zeros(
+                (len(records), SENSORS[name], 32, 32), dtype=torch.float16, device=tiles.device
+            )
+            ids = tiles._tensor(present)
+            for block in torch.arange(len(present), device=tiles.device).split(512):
+                aligned = align_image(images[block], offset[block])
+                bank[ids[block]] = (aligned * strength[block, None, None, None]).half()
+            desc = torch.zeros(len(records), 2, device=tiles.device)
+            desc[ids, 0] = strength
+            desc[ids, 1] = 1
+            planes.append(bank)
+            descriptions.extend([desc, bank.mean((2, 3), dtype=torch.float32)])
+        self.satellite = torch.cat(planes, dim=1).contiguous(memory_format=torch.channels_last)
+        self.summary = torch.cat(descriptions, dim=1)
+
+    def inputs(self, rows: torch.Tensor, mode: str) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return matched spatial and scalar updates for the requested comparison.
+
+        Parameters
+        ----------
+        rows : torch.Tensor
+            Query rows, including repeated forecast samples.
+        mode : str
+            Fixes or observed. Unavailable information is identically zero.
+
+        Returns
+        -------
+        tuple
+            Observation planes and scalar features with identical architecture
+            across comparison arms.
+        """
+        index = self.index[rows]
+        if mode not in ("fixes", "observed"):
+            raise ValueError("Unknown observation setting")
+        a, b = self.structure[index], self.satellite[index]
+        u, v = self.fix[index], self.summary[index]
+        if mode != "observed":
+            b, v = torch.zeros_like(b), torch.zeros_like(v)
+        return torch.cat((a, b), dim=1), torch.cat((u, v), dim=1)

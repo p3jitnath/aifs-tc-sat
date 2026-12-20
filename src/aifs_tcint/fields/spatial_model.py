@@ -68,6 +68,8 @@ class SpatialUNet(nn.Module):
         Probability of dropping hidden feature maps during training.
     depth : int, optional
         Number of residual blocks in the coarsest representation.
+    operators : bool, optional
+        Estimate local translation and smoothing coefficients per variable.
     """
 
     def __init__(
@@ -77,6 +79,7 @@ class SpatialUNet(nn.Module):
         width: int = 64,
         dropout: float = 0.1,
         depth: int = 3,
+        operators: bool = False,
     ):
         """Set up a shallow-to-deep hierarchy with direct full-resolution skips."""
         super().__init__()
@@ -97,11 +100,17 @@ class SpatialUNet(nn.Module):
         self.middle = nn.ModuleList(
             ConditionedBlock(3 * width, width, dropout) for _ in range(depth)
         )
-        self.head = nn.Sequential(nn.GroupNorm(8, width), nn.SiLU(), nn.Conv2d(width, 28, 1))
+        self.operators = operators
+        output = 140 if operators else 28
+        self.head = nn.Sequential(
+            nn.GroupNorm(8, width), nn.SiLU(), nn.Conv2d(width, output, 1)
+        )
         nn.init.zeros_(self.head[-1].weight)
         nn.init.zeros_(self.head[-1].bias)
 
-    def forward(self, planes: torch.Tensor, scalars: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor | None = None
+    ) -> torch.Tensor:
         """Predict a full-resolution correction in training error units.
 
         Parameters
@@ -110,6 +119,9 @@ class SpatialUNet(nn.Module):
             Four-dimensional batch of normalized spatial inputs.
         scalars : torch.Tensor
             Two-dimensional batch of storm, location and time inputs.
+        stencils : torch.Tensor, optional
+            Signed spatial differences in training error units. Required
+            when the network uses adaptive spatial operators.
 
         Returns
         -------
@@ -131,4 +143,36 @@ class SpatialUNet(nn.Module):
             )
             state = self.merge[level](torch.cat([fine, coarse], dim=1))
             state = self.up[level](state, context)
-        return self.head(state).float()
+        output = self.head(state).float()
+        if not self.operators:
+            return output
+        if stencils is None:
+            raise ValueError("Local spatial differences are required")
+        increment, coefficients = output[:, :28], output[:, 28:].unflatten(1, (4, 28))
+        return increment + (coefficients.tanh() * stencils).sum(1)
+
+
+def local_operators(fields: torch.Tensor, scales: torch.Tensor) -> torch.Tensor:
+    """Construct signed spatial corrections for small translations and smoothing.
+
+    Parameters
+    ----------
+    fields : torch.Tensor
+        Unmodified forecasts in batch, channel, latitude and longitude order.
+    scales : torch.Tensor
+        Fitting-period raw RMS errors in the physical units of the fields.
+
+    Returns
+    -------
+    torch.Tensor
+        Two centered horizontal differences and two mean-filter increments
+        of shape (batch, 4, 28, latitude, longitude).
+    """
+    padded = F.pad(fields, (1, 1, 1, 1), mode="replicate")
+    east = (padded[:, :, 1:-1, :-2] - padded[:, :, 1:-1, 2:]) * 0.5
+    north = (padded[:, :, :-2, 1:-1] - padded[:, :, 2:, 1:-1]) * 0.5
+    means = [
+        F.avg_pool2d(fields, k, stride=1, padding=k // 2, count_include_pad=False) - fields
+        for k in (3, 7)
+    ]
+    return torch.stack([east, north, *means], 1) / scales

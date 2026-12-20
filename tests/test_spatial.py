@@ -10,7 +10,6 @@ from aifs_tcint.fields.spatial_archive import neighborhood
 from aifs_tcint.fields.spatial_data import interpolate, previous_cycle
 from aifs_tcint.fields.spatial_inputs import ForecastTiles, solar_context, storm_weights
 from aifs_tcint.fields.spatial_model import SpatialUNet
-from aifs_tcint.fields.spatial_training import predict
 
 
 def test_tile_matches_native_bilinear_interpolation_at_longitude_seam():
@@ -98,15 +97,15 @@ def test_zero_initialized_model_preserves_fields_and_learns_spatial_residuals():
     inputs = torch.randn(3, 4, 16, 16)
     context = torch.randn(3, 5)
     rows = torch.tensor([2, 0])
-    before = predict(model, inputs, context, rows)
+    before = model.eval()(inputs[rows], context[rows])
     assert before.shape == (2, 28, 16, 16) and not before.any()
     loss = (model(inputs, context) - torch.randn(3, 28, 16, 16)).square().mean()
     loss.backward()
     torch.optim.SGD(model.parameters(), lr=0.1).step()
-    after = predict(model, inputs, context, rows, batch=1)
+    after = torch.cat([model(inputs[r], context[r]) for r in rows.split(1)])
     assert torch.isfinite(after).all()
     assert (after.std((2, 3)) > 0).all()
-    torch.testing.assert_close(after, predict(model, inputs, context, rows))
+    torch.testing.assert_close(after, model(inputs[rows], context[rows]))
 
 
 def test_test_inference_requires_fit_statistics():
