@@ -17,14 +17,12 @@ from .spatial_inputs import ForecastTiles, Verification
 from .spatial_model import ARCHITECTURES
 from .spatial_wide import FAMILIES, Environment
 
-DEFAULT = ("state", "texture", "start", "earlier", "background", "previous", "lagged", "end")
-
 
 def train(
     name: str,
     seed: int,
     epochs: int,
-    families: tuple[str, ...] = DEFAULT,
+    families: tuple[str, ...] = FAMILIES,
     width: int = 64,
     depth: int = 3,
     dropout: float = 0.1,
@@ -83,14 +81,14 @@ def train(
     warmup : int, optional
         Epochs using randomly shifted views of larger environmental maps.
     """
-    if not 0 <= delay_fraction <= 1 or (delay_fraction and network in ("innovation", "path")):
-        raise ValueError("Delayed sampling requires a static filter and a probability")
+    if not 0 <= delay_fraction <= 1:
+        raise ValueError("Delay fraction must be a probability")
     if prior_abi and not supplement:
         raise ValueError("Prior imagery requires supplemental observations")
     if supplement and mode != "observed":
         raise ValueError("Supplemental imagery requires the observation arm")
-    if network == "ring" and tuple(families) != FAMILIES:
-        raise ValueError("Ring filters require the environmental feature layout")
+    if network in ("ring", "flow") and tuple(families) != FAMILIES:
+        raise ValueError("Storm filters require the environmental feature layout")
     if warmup and (tuple(families) != FAMILIES or not operators or warmup >= epochs):
         raise ValueError("Check environmental input order, operators and warmup epochs")
     out = confine(SPATIAL / "models" / name)
@@ -259,7 +257,7 @@ if __name__ == "__main__":
     parser.add_argument("--prior-abi", action="store_true")
     parser.add_argument("--delay-fraction", type=float, default=0.0)
     parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
-    parser.add_argument("--families", nargs="+", default=DEFAULT)
+    parser.add_argument("--families", nargs="+", default=FAMILIES)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")
     parser.add_argument("--operators", action=argparse.BooleanOptionalAction, default=True)
     train(**vars(parser.parse_args()))

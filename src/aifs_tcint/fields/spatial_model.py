@@ -347,83 +347,6 @@ class VortexFilter(LocalFilter):
         )
 
 
-class PathFilter(VortexFilter):
-    """Propagate an operational update along the forecast in six-hour steps.
-
-    Parameters
-    ----------
-    channels, context : int
-        Number of spatial predictors and scalar context entries.
-    width, depth : int, optional
-        Local filter width and number of convolutional blocks.
-    dropout : float, optional
-        Hidden channel dropout used while fitting.
-    operators : bool, optional
-        Spatial operators are required for coherent transport.
-    """
-
-    def __init__(
-        self,
-        channels: int,
-        context: int,
-        width: int = 64,
-        dropout: float = 0.1,
-        depth: int = 2,
-        operators: bool = True,
-    ):
-        """Share the same convolutional gates between successive AIFS updates."""
-        super().__init__(channels, context, width, dropout, depth, operators)
-        latent = 32
-        self.frame = nn.Sequential(
-            nn.Conv2d(57, latent, 1, bias=False),
-            nn.BatchNorm2d(latent),
-            nn.SiLU(),
-            nn.Conv2d(latent, latent, 3, padding=1),
-        )
-        self.obs = nn.Sequential(
-            nn.Conv2d(34, latent, 3, padding=1, bias=False),
-            nn.SiLU(),
-            nn.Conv2d(latent, latent, 1, bias=False),
-        )
-        self.flow = nn.Conv2d(4 * latent, 2 * latent, 3, padding=1)
-        self.output = nn.Sequential(nn.BatchNorm2d(latent), nn.Conv2d(latent, width, 1))
-
-    def forward(
-        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor, path: tuple
-    ) -> torch.Tensor:
-        """Recurrently update the state up to the requested AIFS forecast lead.
-
-        Parameters
-        ----------
-        planes, scalars : torch.Tensor
-            Predictor images and scalar issue features.
-        stencils : torch.Tensor
-            East and north gradients and two mean filter differences.
-        path : tuple
-            Five fields from one AIFS run, forecast step and fractional reissue step.
-
-        Returns
-        -------
-        torch.Tensor
-            Signed corrections in training error units.
-        """
-        fields, step, issue = path
-        frames = self.frame(fields.flatten(0, 1)).unflatten(0, (-1, 5))
-        observation = self.obs(planes[:, -34:])
-        state = torch.zeros_like(frames[:, 0])
-        for t in range(4):
-            timing = (issue >= t) & (issue < t + 1)
-            update = observation * timing[:, None, None, None]
-            inputs = torch.cat(
-                [frames[:, t], frames[:, t + 1] - frames[:, t], state, update], 1
-            )
-            gate, candidate = self.flow(inputs).chunk(2, 1)
-            evolved = state + (candidate.tanh() - state) * gate.sigmoid()
-            state = torch.where((step > t)[:, None, None, None], evolved, state)
-        hidden = self._encode(planes, scalars) + self.output(state)
-        return self._transport(hidden, scalars, stencils)
-
-
 class RingFilter(VortexFilter):
     """Exchange information around the forecast center in concentric rings.
 
@@ -522,19 +445,19 @@ class RingFilter(VortexFilter):
         return increments
 
 
-class InnovationFilter(VortexFilter):
-    """Condition the forecast response on a local observation innovation.
+class FlowFilter(VortexFilter):
+    """Advect the forecast vortex and allow smooth radial expansion.
 
     Parameters
     ----------
     channels, context : int
-        Input channels and scalar context dimensions.
+        Aligned weather and issue feature dimensions.
     width, depth : int, optional
-        Number of filters and local blocks.
+        Hidden channel count and number of local residual blocks.
     dropout : float, optional
-        Training dropout for spatial features.
+        Hidden feature dropout during fitting.
     operators : bool, optional
-        Use local displacement and smoothing operators.
+        Include local smoothing operators.
     """
 
     def __init__(
@@ -546,85 +469,59 @@ class InnovationFilter(VortexFilter):
         depth: int = 2,
         operators: bool = True,
     ):
-        """Project each sensor and the issue-time background to common features."""
+        """Start at the original location with no radial dilation."""
         super().__init__(channels, context, width, dropout, depth, operators)
-        self.sensor = nn.ModuleList(
-            nn.Conv2d(n, 8, 3, padding=1, bias=False) for n in (8, 8, 8, 8, 2)
+        if channels != 325:
+            raise ValueError("Flow filters require the aligned environmental planes")
+        self.shift[-1] = nn.Linear(width, 3)
+        nn.init.zeros_(self.shift[-1].bias)
+        nn.init.zeros_(self.shift[-1].weight)
+        axis = torch.arange(32) - 15.5
+        self.register_buffer(
+            "grid", torch.stack(torch.meshgrid(axis, axis, indexing="xy"), -1)
         )
-        self.background = nn.Sequential(
-            nn.Conv2d(57, 48, 1), nn.SiLU(), nn.Conv2d(48, 40, 3, padding=1)
-        )
-        self.innovation = nn.Sequential(
-            nn.Conv2d(40, 48, 1, bias=False),
-            nn.SiLU(),
-            nn.Conv2d(48, width, 3, padding=1, bias=False),
-        )
-        self.gain = nn.Conv2d(width, width, 1)
-        self.spread = nn.Sequential(
-            nn.Conv2d(width, width, 3, padding=2, dilation=2, bias=False),
-            nn.SiLU(),
-            nn.Conv2d(width, width, 1, bias=False),
-        )
-
-    def _observed(self, planes, scalars, fields, issue):
-        """Zero innovations wherever an eligible measurement is unavailable."""
-        fix, geo, prior, pmw, radar = planes[:, -34:].split((8, 8, 8, 8, 2), 1)
-        support = torch.stack(
-            [
-                scalars[:, 34 + 47, None, None].expand_as(fix[:, 0]),
-                geo[:, 7],
-                prior[:, 7],
-                pmw[:, 1::2].mean(1),
-                radar[:, 1],
-            ],
-            1,
-        )
-        source = (fix, geo, prior, pmw, radar)
-        encoded = torch.cat(
-            [layer(image) for layer, image in zip(self.sensor, source, strict=True)], 1
-        )
-        row = torch.arange(len(planes), device=planes.device)
-        step = issue.long().clamp(0, 3)
-        alpha = (issue - step).float().clamp(0, 1)[:, None, None, None]
-        initial = torch.lerp(fields[row, step].float(), fields[row, step + 1].float(), alpha)
-        expected = self.background(initial)
-        residual = encoded - expected * support.repeat_interleave(8, dim=1)
-        return self.innovation(residual)
 
     def forward(
-        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor, path: tuple
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor
     ) -> torch.Tensor:
-        """Propagate local mismatches into the forecast through a learned gain.
+        """Sample the source anomaly upstream of each forecast grid cell.
 
         Parameters
         ----------
         planes, scalars : torch.Tensor
-            Predictor images and issue features.
+            Aligned weather fields, satellite images and fix information.
         stencils : torch.Tensor
-            Original field gradients and local smoothing increments.
-        path : tuple
-            Co-moving AIFS states from one run, target step and issue step.
+            Local derivatives and mean-filter increments.
 
         Returns
         -------
         torch.Tensor
-            Predicted normalized field increments.
+            Predicted correction in fitting-period error units.
         """
-        fields, _, issue = path
-        evidence = self._observed(planes, scalars, fields, issue)
-        state = self.stem(planes) + self.scalar(scalars)[:, :, None, None]
-        signal = evidence * self.gain(state).sigmoid()
-        state = state + signal + self.spread(signal)
-        for block in self.blocks:
-            state = state + block(state)
-        return self._transport(state, scalars, stencils)
+        state = self._encode(planes, scalars)
+        summary = (self.pool(state).flatten(2) @ self.kernel.T).flatten(1)
+        motion = self.shift(torch.cat([scalars, summary], 1)).float()
+        offset = 3 * torch.tanh(motion[:, :2] / 3)
+        rate = 0.25 * torch.tanh(motion[:, 2, None, None, None])
+        xy = planes[:, 141:143].permute(0, 2, 3, 1).float() * 16
+        radial = rate * xy * torch.exp(-xy.square().sum(-1, keepdim=True) / 144)
+        source = (self.grid - offset[:, None, None, :] - radial) / 15.5
+        # A spatially constant mean cancels in this transport difference.
+        anomaly = planes[:, 113:141].float() * 3
+        transported = F.grid_sample(anomaly, source, padding_mode="border", align_corners=True)
+        residual, fine, broad, response = self.head(state).float().chunk(4, 1)
+        return (
+            residual
+            + fine.tanh() * stencils[:, 2]
+            + broad.tanh() * stencils[:, 3]
+            + (transported - anomaly) * response.sigmoid()
+        )
 
 
 ARCHITECTURES = {
+    "flow": FlowFilter,
     "multiscale": SpatialUNet,
     "local": LocalFilter,
     "vortex": VortexFilter,
-    "path": PathFilter,
     "ring": RingFilter,
-    "innovation": InnovationFilter,
 }

@@ -269,41 +269,6 @@ def test_environment_crop_keeps_inputs_independent_of_truth_and_mask():
         env.crop(torch.tensor([1]))
 
 
-def test_recurrent_filter_stops_at_the_requested_lead():
-    """Protect the recurrent state from later steps of the same AIFS forecast."""
-    from aifs_tcint.fields.spatial_model import PathFilter
-
-    model = PathFilter(36, 3, width=8, depth=1, dropout=0.0).eval()
-    torch.nn.init.normal_(model.head[-1].weight)
-    planes = torch.randn(2, 36, 32, 32)
-    context = torch.randn(2, 3)
-    operators = torch.randn(2, 4, 28, 32, 32)
-    trajectory = torch.randn(2, 5, 57, 32, 32)
-    step = torch.tensor([1, 4])
-    issue = torch.tensor([0.3, 0.7])
-    before = model(planes, context, operators, (trajectory, step, issue))
-    trajectory[:, 2:] = torch.randn_like(trajectory[:, 2:])
-    after = model(planes, context, operators, (trajectory, step, issue))
-    torch.testing.assert_close(before[0], after[0])
-    assert not torch.allclose(before[1], after[1])
-
-
-def test_innovations_are_disabled_without_observations():
-    """A no-data case must give the same control at all reissue times."""
-    from aifs_tcint.fields.spatial_model import InnovationFilter
-
-    model = InnovationFilter(36, 116, width=8, depth=1, dropout=0.0).eval()
-    planes = torch.zeros(2, 36, 32, 32)
-    trajectory = torch.randn(2, 5, 57, 32, 32)
-    context = torch.zeros(2, 116)
-    issue = torch.tensor([0.0, 3.0])
-    update = model._observed(planes, context, trajectory, issue)
-    assert not update.any()
-    planes[1, -34 + 15] = 1
-    changed = model._observed(planes, context, trajectory, issue)
-    assert not changed[0].any() and changed[1].abs().sum() > 0
-
-
 def test_delay_augmentation_respects_issue_age_storm_and_six_hour_minimum():
     """Select only measured reissues of fitting storms that precede verification."""
     import pandas as pd
@@ -335,3 +300,22 @@ def test_delay_augmentation_respects_issue_age_storm_and_six_hour_minimum():
     assert (choices[[0, 3, 4]] == -1).all()
     assert choices[1].tolist() == [6, -1, -1, -1, -1]
     assert choices[2].tolist() == [6, 7, 8, -1, -1]
+
+
+def test_flow_shifts_a_compact_feature_on_the_original_grid():
+    """Move the circulation east without wrapping the western boundary."""
+    from aifs_tcint.fields.spatial_model import FlowFilter
+
+    model = FlowFilter(325, 116, width=8, depth=1, dropout=0.0).eval()
+    planes = torch.zeros(1, 325, 32, 32)
+    planes[0, 113, 15, 15] = 1
+    context = torch.zeros(1, 116)
+    operators = torch.zeros(1, 4, 28, 32, 32)
+    with torch.no_grad():
+        baseline = model(planes, context, operators)
+        torch.testing.assert_close(baseline, torch.zeros_like(baseline), atol=5e-6, rtol=0)
+        model.shift[-1].bias[0] = 3 * np.arctanh(1 / 3)
+        delta = model(planes, context, operators)
+    expected = torch.zeros_like(delta)
+    expected[0, 0, 15, 15:17] = torch.tensor([-1.5, 1.5])
+    torch.testing.assert_close(delta, expected, atol=5e-6, rtol=0)

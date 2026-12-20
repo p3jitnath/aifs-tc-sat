@@ -223,7 +223,7 @@ class ForecastTiles:
                 self.planes[family] = self._pack(
                     (self.raw - origin[self.cycle]) / (3 * self.scales)
                 )
-            elif family in ("prior1", "prior2", "prior3", "prior4"):
+            elif family == "prior1":
                 self.planes[family] = self._load(family)[self.cycle]
             elif family == "position":
                 axis = torch.arange(32, device=self.device) - 15.5
@@ -233,13 +233,11 @@ class ForecastTiles:
                     [x / 16, y / 16, r / 16, x / r, y / r, torch.exp(-r.square() / 32)]
                 )
                 self.planes[family] = self._pack(geom[None]).expand(len(self.ids), -1, -1, -1)
-            elif family in ("start", "earlier", "end", "lagged"):
-                factor = {"start": 4, "earlier": 2, "end": 2, "lagged": 1}[family]
+            elif family in ("start", "lagged"):
+                factor = 4 if family == "start" else 1
                 self.planes[family] = self._change(family, self.raw, factor)
-            elif family in ("background", "previous"):
-                change = self._change(
-                    family, self._load("start"), 1 if family == "background" else 2
-                )
+            elif family == "background":
+                change = self._change(family, self._load("start"), 1)
                 self.planes[family] = change * self._load("start_mask")
             else:
                 raise ValueError(f"Unknown feature family {family}")

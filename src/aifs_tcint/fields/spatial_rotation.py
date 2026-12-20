@@ -117,27 +117,6 @@ class Rotation:
             stencils = torch.stack((du, dv, rotated[:, 2], rotated[:, 3]), 1)
         return images, meta, stencils
 
-    def sequence(self, fields, k):
-        """Rotate a sequence of AIFS state planes from one forecast issue.
-
-        Parameters
-        ----------
-        fields : torch.Tensor
-            Five normalized co-moving states for each storm.
-        k : int
-            Quarter turns from east to north.
-
-        Returns
-        -------
-        torch.Tensor
-            The same physical state in the rotated reference frame.
-        """
-        # Path experiments always start the feature list with the 57 raw state planes.
-        params = tuple(item[:57] for item in self.images[k])
-        value = _image(fields.flatten(0, 1), params, k).unflatten(0, (-1, 5))
-        value[:, 0, 47:] = 0
-        return value
-
     def restore(self, correction, k):
         """Return the predicted increments to geographic coordinates.
 

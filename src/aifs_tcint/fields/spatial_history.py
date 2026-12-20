@@ -12,7 +12,7 @@ from ..paths import confine
 from .field_archive import PERIODS, ROOT, inventory
 from .field_data import OUTPUTS
 from .spatial_archive import SPATIAL
-from .spatial_data import _native_tiles, interpolate, previous_cycle
+from .spatial_data import _native_tiles, initial_centers, interpolate, previous_cycle
 
 
 def prior_pairs(tasks: pd.DataFrame, lead: int) -> np.ndarray:
@@ -59,31 +59,23 @@ def prepare(period: str, device: str) -> None:
     tasks = samples.drop_duplicates("task_id").reset_index(drop=True)
     directory = confine(SPATIAL / period, must_exist=True)
     source = confine(ROOT / period, must_exist=True)
-    with np.load(source / "predictors.npz") as archive:
-        # Some storms first entered the query inventory after lead zero.
-        origin = archive["centers"][samples.drop_duplicates("task_id").index]
-        for index in np.flatnonzero(tasks.patch_time_index):
-            path = SPATIAL / "native" / (hashes[tasks.patch_uri.iat[index]] + ".npz")
-            with np.load(confine(path, must_exist=True)) as native:
-                origin[index] = native["centers"][0]
-        centers = torch.as_tensor(origin, device=device)
+    centers = torch.as_tensor(initial_centers(samples, hashes, source), device=device)
     with np.load(ROOT / "replay/development/maps/field_errors.npz") as original:
         scales = torch.as_tensor(original["scales"], device=device).view(1, -1, 1, 1)
     fields, rings = _native_tiles(tasks, hashes, device)
     latest = np.load(source / "initial.npy", mmap_mode="r")
     reference = torch.as_tensor(latest[:, : len(OUTPUTS)].copy(), device=device)
-    for lead in (1, 2, 3, 4):
-        prev = torch.as_tensor(prior_pairs(tasks, lead), device=device)
-        delta = torch.zeros(len(tasks), 29, 32, 32, dtype=torch.float16, device=device)
-        for block in torch.arange(len(tasks), device=device).split(256):
-            earlier, covered = interpolate(
-                fields, rings, prev[block], torch.full_like(block, lead), centers[block]
-            )
-            error = (reference[block] - earlier[:, : len(OUTPUTS)]) / scales
-            delta[block, :28] = error.clamp(-8, 8).masked_fill(~covered, 0).half()
-            delta[block, 28:] = covered.half()
-        np.save(directory / f"prior{lead}.npy", delta.cpu().numpy())
-        print(period, lead, delta.shape, delta[:, 28].float().mean().item(), flush=True)
+    prev = torch.as_tensor(prior_pairs(tasks, 1), device=device)
+    delta = torch.zeros(len(tasks), 29, 32, 32, dtype=torch.float16, device=device)
+    for block in torch.arange(len(tasks), device=device).split(256):
+        earlier, covered = interpolate(
+            fields, rings, prev[block], torch.ones_like(block), centers[block]
+        )
+        error = (reference[block] - earlier[:, : len(OUTPUTS)]) / scales
+        delta[block, :28] = error.clamp(-8, 8).masked_fill(~covered, 0).half()
+        delta[block, 28:] = covered.half()
+    np.save(directory / "prior1.npy", delta.cpu().numpy())
+    print(period, delta.shape, delta[:, 28].float().mean().item(), flush=True)
 
 
 if __name__ == "__main__":

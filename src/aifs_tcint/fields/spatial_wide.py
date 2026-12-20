@@ -11,7 +11,7 @@ import torch
 from ..paths import confine
 from .field_archive import inventory
 from .spatial_archive import SPATIAL
-from .spatial_data import _native_tiles, interpolate, previous_cycle
+from .spatial_data import _native_tiles, initial_centers, interpolate, previous_cycle
 from .spatial_inputs import ForecastTiles, Verification
 from .spatial_model import local_operators
 
@@ -77,13 +77,7 @@ def prepare(device: str) -> None:
     prev = tiles._tensor(previous_cycle(tasks))[cycles]
     center = tiles._tensor(tiles.centers)[train]
     fields, rings = _native_tiles(tasks, hashes, device)
-    with np.load(tiles.source / "predictors.npz") as archive:
-        initial = archive["centers"][samples.drop_duplicates("task_id").index]
-    for i in np.flatnonzero(tasks.patch_time_index):
-        path = SPATIAL / "native" / (hashes[tasks.patch_uri.iat[i]] + ".npz")
-        with np.load(confine(path, must_exist=True)) as native:
-            initial[i] = native["centers"][0]
-    origin = tiles._tensor(initial)
+    origin = tiles._tensor(initial_centers(samples, hashes, tiles.source))
     mean, std = tiles.stats["grid"]
     scales = tiles.scales
     pos = _positions(device)
