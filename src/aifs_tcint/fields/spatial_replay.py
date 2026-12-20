@@ -77,7 +77,7 @@ def load_member(name: str, device: str, expected: str | None = None) -> tuple:
     config = saved["config"]
     if config["name"] != name:
         raise ValueError("Checkpoint name mismatch")
-    model = ARCHITECTURES[config.get("network", "multiscale")](**config["architecture"])
+    model = ARCHITECTURES[config["network"]](**config["architecture"])
     model.load_state_dict(saved["state"])
     model.to(device, memory_format=torch.channels_last).eval()
     audit = dict(name=name, epoch=saved["epoch"], sha256=checksum)
@@ -380,7 +380,10 @@ def replay(folder: Path, period: str, device: str, export: bool = False) -> dict
         np.testing.assert_array_equal(arrays["scales"], original["scales"])
         np.testing.assert_allclose(arrays["raw"], original["raw"], rtol=2.0e-5, atol=1.0e-18)
     np.savez(out / "field_errors.npz", **arrays)
-    report = summarize(frame, arrays)
+    observations = pd.read_csv(
+        run.tiles.path / "observed/snapshots.csv", index_col="snapshot_id"
+    )
+    report = summarize(frame, arrays, observations)
     report["freeze_sha256"] = digest(path)
     report["errors_sha256"] = digest(out / "field_errors.npz")
     _store(out / "scores.json", report)

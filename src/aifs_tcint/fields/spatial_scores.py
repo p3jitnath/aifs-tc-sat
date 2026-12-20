@@ -91,7 +91,61 @@ def _metrics(frame, arrays, prefix=""):
     return result
 
 
-def summarize(frame: pd.DataFrame, arrays: dict) -> dict:
+def _revision_pairs(frame, records):
+    """Compare first and last issues only when a new observation reached the latter."""
+    if not records.index.is_unique:
+        raise ValueError("Ambiguous observation snapshots")
+    time = pd.to_datetime(frame.as_of_time, format="mixed", utc=True)
+    by_sample = time.groupby(frame.sample_id)
+    first = by_sample.idxmin().to_numpy()
+    last = by_sample.idxmax().to_numpy()
+    for key in ("storm_id", "valid_time"):
+        if not np.array_equal(frame[key].iloc[first], frame[key].iloc[last]):
+            raise ValueError("A revision changed storms or forecast validity")
+    sensors = records[["fix", "geo", "pmw", "sar"]].fillna("")
+    before = sensors.loc[frame.snapshot_id.iloc[first]].to_numpy()
+    after = sensors.loc[frame.snapshot_id.iloc[last]].to_numpy()
+    changed = ((after != "") & (before != after)).any(1)
+    later = time.iloc[last].to_numpy() > time.iloc[first].to_numpy()
+    keep = changed & later
+    return first, first[keep], last[keep]
+
+
+def _revision_scores(frame, arrays, records):
+    """Count forecasts once and compare new evidence within the very same model."""
+    first, before, after = _revision_pairs(frame, records)
+    report = {}
+    scales = np.asarray(arrays["scales"], float)
+    for prefix, label in (("", "full_grid"), ("core_", "core_150km")):
+        scores = {}
+        per_field = {key: arrays[prefix + key].astype(float) / scales**2 for key in ARMS}
+        for key in ("raw", "control"):
+            np.testing.assert_allclose(
+                per_field[key][before], per_field[key][after], rtol=1e-6
+            )
+        for columns, metric in ((slice(None), "all"), (slice(20, 23), "surface")):
+            values = np.stack([per_field[k][:, columns].mean(1) for k in ARMS], axis=1)
+            initial = _per_storm(values[first], frame.iloc[first].reset_index(drop=True))
+            scores["first_" + metric] = paired_reductions(initial)
+            if not len(after):
+                continue
+            delta = np.column_stack((values[before, 0], values[before, 2], values[after, 2]))
+            eligible = _per_storm(delta, frame.iloc[before].reset_index(drop=True))
+            if len(eligible):
+                paired = paired_reductions(eligible)
+                scores["revision_" + metric] = dict(
+                    storms=len(eligible),
+                    forecasts=int(np.isfinite(delta[:, 0]).sum()),
+                    raw=paired["raw"],
+                    first=paired["control"],
+                    last=paired["corrected"],
+                    last_vs_first=paired["corrected_vs_control"],
+                )
+        report[label] = scores
+    return report
+
+
+def summarize(frame: pd.DataFrame, arrays: dict, records: pd.DataFrame | None = None) -> dict:
     """Score field corrections on the original grid and a fixed cyclone core.
 
     Parameters
@@ -101,6 +155,9 @@ def summarize(frame: pd.DataFrame, arrays: dict) -> dict:
     arrays : dict
         Native MSE for the three methods, including their core counterparts,
         baseline error scales, snapshot identifiers and sample identifiers.
+    records : pandas.DataFrame, optional
+        Issue-time event identifiers indexed by snapshot. Enables once-per-forecast
+        sensitivity and first-to-last comparisons when new observations arrived.
 
     Returns
     -------
@@ -124,10 +181,13 @@ def summarize(frame: pd.DataFrame, arrays: dict) -> dict:
     for i, field in enumerate(OUTPUTS):
         errors = np.stack([arrays[key][:, i].astype(float) for key in ARMS], 1)
         channels[field] = paired_reductions(_per_storm(errors, frame))
-    return dict(
+    report = dict(
         issued_queries=len(frame),
         issued_storms=frame.storm_id.nunique(),
         full_grid=full,
         core_150km=core,
         channel_mse=channels,
     )
+    if records is not None:
+        report["reissues"] = _revision_scores(frame, arrays, records)
+    return report

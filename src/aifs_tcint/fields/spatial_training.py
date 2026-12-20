@@ -31,7 +31,7 @@ def train(
     device: str = "cuda",
     mode: str = "observed",
     operators: bool = True,
-    network: str = "multiscale",
+    network: str = "vortex",
     rotate: bool = False,
     supplement: bool = False,
     prior_abi: bool = False,
@@ -67,7 +67,7 @@ def train(
     operators : bool, optional
         Estimate local movement and smoothing in addition to residuals.
     network : str, optional
-        Use multiscale features or a short-range convolutional filter.
+        Use a local, vortex, ring or displacement filter.
     rotate : bool, optional
         Rotate each training batch and unrotate outputs before computing errors.
     supplement : bool, optional
@@ -256,7 +256,7 @@ if __name__ == "__main__":
     parser.add_argument("--supplement", action="store_true")
     parser.add_argument("--prior-abi", action="store_true")
     parser.add_argument("--delay-fraction", type=float, default=0.0)
-    parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
+    parser.add_argument("--network", choices=ARCHITECTURES, default="vortex")
     parser.add_argument("--families", nargs="+", default=FAMILIES)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")
     parser.add_argument("--operators", action=argparse.BooleanOptionalAction, default=True)

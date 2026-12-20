@@ -254,18 +254,24 @@ def _combine(jobs, prior=False):
         print(len(records), "verified training images")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=12)
-    parser.add_argument("--combine", action="store_true")
-    parser.add_argument("--prior", action="store_true")
-    args = parser.parse_args()
+def prepare(workers: int, prior: bool = False, combine: bool = False) -> None:
+    """Acquire eligible historical GOES imagery and check it before packing.
+
+    Parameters
+    ----------
+    workers : int
+        Maximum concurrent NOAA readers.
+    prior : bool, optional
+        Select the preceding rather than the current image at each issue.
+    combine : bool, optional
+        Rebuild the sensor bank only from previously saved crops.
+    """
     confine(PATCHES).mkdir(exist_ok=True)
-    jobs = _jobs(args.prior)
+    jobs = _jobs(prior)
     print("Eligible", len(jobs))
-    if not args.combine:
+    if not combine:
         counts = {}
-        with ProcessPoolExecutor(args.workers) as pool:
+        with ProcessPoolExecutor(workers) as pool:
             pending = {pool.submit(_fetch, job): job for job in jobs}
             for k, future in enumerate(as_completed(pending), 1):
                 try:
@@ -279,4 +285,13 @@ if __name__ == "__main__":
                     print(k, len(pending), counts, datetime.now(UTC))
         if counts.get("failed"):
             raise RuntimeError("Rerun to retry the failed downloads before combining")
-    _combine(jobs, args.prior)
+    _combine(jobs, prior)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--combine", action="store_true")
+    parser.add_argument("--prior", action="store_true")
+    args = parser.parse_args()
+    prepare(**vars(args))

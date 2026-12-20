@@ -159,3 +159,57 @@ def test_exported_maps_reproduce_full_and_core_errors(tmp_path, monkeypatch):
     np.savez(out / "field_errors.npz", **saved)
     with pytest.raises(AssertionError):
         field_verify.verify("cpu", out)
+
+
+def test_refit_preserves_pairs_and_excludes_images_from_control():
+    """Verify the replay recipe permits new weights only under the original settings."""
+    from aifs_tcint.fields.spatial import _check_schedule, training_options
+
+    pair = dict(
+        control=dict(name="ctrl", epoch=5, sha256="weights"),
+        observed=dict(name="obs", epoch=3, sha256="fit"),
+        supplement="geo",
+        prior_abi="earlier",
+        training=dict(
+            seed=7,
+            epochs=14,
+            architecture=dict(width=64, depth=2, operators=True, dropout=0.1),
+        ),
+    )
+    control = training_options(pair, "control")
+    assert not control["prior_abi"] and not control["supplement"]
+    assert "epoch" not in control and control["epochs"] == 14
+    measured = training_options(pair, "observed")
+    assert measured["prior_abi"] and measured["supplement"]
+    refit = pair | {"control": dict(name="ctrl", epoch=4, sha256="new")}
+    _check_schedule({"pairs": [refit]}, [pair])
+    with pytest.raises(ValueError, match="schedule"):
+        _check_schedule({"pairs": [refit]}, [pair | {"observed": dict(name="other")}])
+    with pytest.raises(ValueError, match="archive"):
+        _check_schedule({"pairs": [refit]}, [pair | {"supplement": "different"}])
+
+
+def test_fresh_observations_must_revise_the_same_forecast():
+    """Exclude elapsed time alone, disappeared scenes and unchanged issue identities."""
+    from aifs_tcint.fields.spatial_scores import _revision_pairs
+
+    frame = pd.DataFrame(
+        dict(
+            sample_id=list("abccba"),
+            snapshot_id=list("123456"),
+            storm_id=list("abddba"),
+            valid_time=[1, 2, 3, 3, 2, 1],
+            as_of_time=["2023-06-12T12:00Z"] * 3 + ["2023-06-12T09:00Z"] * 3,
+        )
+    )
+    records = pd.DataFrame(
+        dict(fix=["x"] * 6, geo=["new", None, "a", "a", "cloud", "old"], pmw=None, sar=None),
+        index=frame.snapshot_id,
+    )
+    first, before, after = _revision_pairs(frame, records)
+    np.testing.assert_array_equal(first, [5, 4, 3])
+    np.testing.assert_array_equal(before, [5])
+    np.testing.assert_array_equal(after, [0])
+    frame.loc[5, "valid_time"] = 4
+    with pytest.raises(ValueError, match="validity"):
+        _revision_pairs(frame, records)

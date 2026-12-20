@@ -9,7 +9,7 @@ import torch
 from aifs_tcint.fields.spatial_batches import IssuedForecasts
 from aifs_tcint.fields.spatial_fixes import carq_structure
 from aifs_tcint.fields.spatial_inputs import forecast_context
-from aifs_tcint.fields.spatial_model import SpatialUNet, local_operators
+from aifs_tcint.fields.spatial_model import LocalFilter, local_operators
 from aifs_tcint.fields.spatial_observations import bins, eligible
 from aifs_tcint.fields.spatial_updates import (
     Observations,
@@ -48,8 +48,8 @@ def test_control_runs_with_no_observation_bank_and_matches_zeroed_inputs():
     bank.observations = bank.stencils = None
     bank.inputs = torch.randn(2, 1, 32, 32)
     bank.context = torch.randn(2, 2)
-    model = SpatialUNet(
-        1 + Observations.channels, 2 + Observations.features, width=8, depth=1
+    model = LocalFilter(
+        1 + Observations.channels, 2 + Observations.features, width=8, depth=1, operators=False
     ).eval()
     torch.nn.init.normal_(model.head[-1].weight)
     actual = bank.forward(model, torch.arange(3), "control")
@@ -156,7 +156,7 @@ def test_local_operators_have_signed_derivatives_and_trainable_coefficients():
     assert ops[:, 0, :, 3, 3].eq(-0.5).all()
     assert ops[:, 1, :, 3, 3].eq(-1).all()
     assert not local_operators(torch.ones_like(ramp), scales).any()
-    model = SpatialUNet(3, 2, width=8, depth=1, operators=True)
+    model = LocalFilter(3, 2, width=8, depth=1, operators=True)
     estimate = model(torch.randn(2, 3, 8, 8), torch.randn(2, 2), ops)
     assert estimate.eq(0).all()
     (estimate - 1).square().mean().backward()
