@@ -68,8 +68,14 @@ def _features(period):
     speed = np.hypot(raw[:, 20], raw[:, 21])
     ranked = np.sort(speed.reshape(len(speed), -1))[:, ::-1]
     chosen = ranked[:, [0, 2, 7, 15, 31, 63, 127, 255, 511]]
-    features = np.column_stack([chosen[queries.sample_index], *groups])
-    return queries, features
+    return queries, _paired_features(chosen[queries.sample_index], groups)
+
+
+def _paired_features(speed, groups):
+    """Withhold both operational fixes and cloud profiles from the control tree."""
+    dynamics, fixes, clouds = groups
+    control = np.column_stack([speed, dynamics])
+    return {"control": control, "observed": np.column_stack([control, fixes, clouds])}
 
 
 def _fit(queries, features):
@@ -100,24 +106,35 @@ def _wind_target(model, features):
 
 
 @torch.inference_mode()
-def _development_winds(recipe, device):
-    """Recover 2023 winds directly from the locked ensemble in original batch order."""
-    run = PairedEnsemble("development", recipe["pairs"], device)
+def _paired_winds(recipe, period, frame, directory, device):
+    """Restore the static AIFS control once per sample and match each observed issue."""
+    run = PairedEnsemble(period, recipe["pairs"], device)
     if run.audit != recipe["pairs"]:
         raise ValueError("Unexpected model identities")
-    weight = torch.tensor(recipe["calibration"]["observed"]["coefficients"], device=device)
-    output = []
-    for rows in run.rows.split(192):
-        idx = run.bank.sample[rows]
-        delta = run._mean(rows, "observed")
-        terms = run.terms(rows, "observed", delta)
-        updated = physical_grid(
-            run.tiles.raw[idx],
-            (terms * weight[None, :, :, None, None]).sum(2),
-            run.tiles.scales,
-        )
-        output.append(updated[:, 20:22].cpu().numpy())
-    return np.concatenate(output)
+    for key in ("snapshot_id", "sample_id"):
+        np.testing.assert_array_equal(frame[key], run.frame[key])
+
+    def reconstruct(arm, selected):
+        """Preserve original inference order and precision for the archived MSE check."""
+        weight = torch.tensor(recipe["calibration"][arm]["coefficients"], device=device)
+        output = []
+        for rows in selected.split(192):
+            idx = run.bank.sample[rows]
+            delta = run._mean(rows, arm)
+            terms = run.terms(rows, arm, delta)
+            updated = physical_grid(
+                run.tiles.raw[idx],
+                (terms * weight[None, :, :, None, None]).sum(2),
+                run.tiles.scales,
+            )
+            output.append(updated[:, 20:22].cpu().numpy())
+        return np.concatenate(output)
+
+    ids, inverse = torch.unique(run.bank.sample[run.rows], return_inverse=True)
+    control = reconstruct("control", run.bank.select(ids, 0.0))[inverse.cpu().numpy()]
+    if period == "test":
+        return control, _test_winds(frame, directory)
+    return control, reconstruct("observed", run.rows)
 
 
 def _test_winds(frame, directory):
@@ -146,34 +163,51 @@ def _measure(winds, target, valid):
     return torch.column_stack((mae, components))
 
 
-def _evaluate(frame, primary, update, period, device):
+def _evaluate(frame, primary, update, control, control_peak, period, device):
     """Rescore the saved wind differences with all other fields unchanged."""
     base = confine(ROOT / period)
     with np.load(base / "verification.npz") as verification:
         mask = verification["mask"][:, 0]
     truth = np.load(base / "analysis.npy", mmap_mode="r")[:, 20:22]
     raw = np.load(base / "forecast.npy", mmap_mode="r")[:, 20:22]
-    errors = {"raw": [], "primary": [], "adjusted": []}
+    sources = {
+        "raw": "raw",
+        "primary": "corrected",
+        "adjusted": "corrected",
+        "original_control": "control",
+        "control": "control",
+    }
+    errors = {key: [] for key in sources}
     for start in range(0, len(frame), 512):
         sl = slice(start, start + 512)
         ids = frame.sample_index.iloc[sl].to_numpy()
         target = torch.tensor(truth[ids], device=device, dtype=torch.float64)
         valid = torch.tensor(mask[ids], device=device)
-        grids = (raw[ids], primary[sl], primary[sl] + update[sl])
-        for values, x in zip(errors.values(), grids, strict=True):
-            grid = torch.tensor(x, device=device, dtype=torch.float64)
-            values.append(_measure(grid, target, valid).cpu().numpy())
+        base_control = torch.as_tensor(control[sl], device=device)
+        target_peak = torch.as_tensor(control_peak[sl], device=device)
+        grids = {
+            "raw": raw[ids],
+            "primary": primary[sl],
+            "adjusted": primary[sl] + update[sl],
+            "original_control": base_control,
+            "control": restore_peak(base_control, target_peak),
+        }
+        for name, values in grids.items():
+            grid = torch.as_tensor(values, device=device, dtype=torch.float64)
+            errors[name].append(_measure(grid, target, valid).cpu().numpy())
     means = {}
     with np.load(confine(PRIMARY / period / "field_errors.npz")) as saved:
         for k in ("sample_id", "snapshot_id"):
             np.testing.assert_array_equal(saved[k], frame[k])
         for name, blocks in errors.items():
             peak, u, v = np.concatenate(blocks).T
-            archive = saved["raw" if name == "raw" else "corrected"].astype(float)
-            if name != "adjusted":
+            archive = saved[sources[name]].astype(float)
+            if name in ("raw", "primary", "original_control"):
                 np.testing.assert_allclose(
                     archive[:, 20:22], np.column_stack([u, v]), rtol=2e-5
                 )
+            if name == "original_control":
+                continue
             archive[:, 20] = u
             archive[:, 21] = v
             scaled = archive / saved["scales"].astype(float) ** 2
@@ -189,7 +223,7 @@ def _evaluate(frame, primary, update, period, device):
             means[name] = pd.concat([records, subset], axis=1).groupby(frame.storm_id).mean()
     return {
         f"adjusted_vs_{k}": compare(means["adjusted"], means[k], ("vector_ms", "ri_vector_ms"))
-        for k in ("raw", "primary")
+        for k in ("raw", "primary", "control")
     }
 
 
@@ -210,12 +244,14 @@ def run(exploratory: bool = False, device: str = "cuda") -> None:
     Join each wind_updates.npz row by both snapshot_id and sample_id, and
     add du and dv (m/s) to the corresponding primary 10u and 10v fields.
     The verification mask and RI outcomes never enter the adjustment.
+    The paired control uses only AIFS inputs in both the spatial network
+    and the peak regressor. The tree settings and local wind rule are shared.
     """
     source = confine(PRIMARY / "freeze.json", must_exist=True)
     recipe = json.loads(source.read_text())
     development, features = _features("development")
-    model = _fit(development, features)
-    print("Peak model fitted", flush=True)
+    models = {arm: _fit(development, values) for arm, values in features.items()}
+    print("Both peak models fitted", flush=True)
     for period in ("development", "test") if exploratory else ("development",):
         directory = confine(PRIMARY / period, must_exist=True)
         original = json.loads((directory / "scores.json").read_text())
@@ -226,14 +262,14 @@ def run(exploratory: bool = False, device: str = "cuda") -> None:
         if period == "development":
             selected = development.storm_temporal_role.eq("calibration")
             frame = development[selected].reset_index(drop=True)
-            peak = _wind_target(model, features[selected])
-            primary = _development_winds(recipe, device)
+            values = {arm: x[selected] for arm, x in features.items()}
         else:
             frame, values = _features("test")
             if not frame.storm_temporal_role.eq("test").all():
                 raise ValueError("Unexpected temporal split")
-            peak = _wind_target(model, values)
-            primary = _test_winds(frame, directory)
+        peak = _wind_target(models["observed"], values["observed"])
+        control_peak = _wind_target(models["control"], values["control"])
+        control, primary = _paired_winds(recipe, period, frame, directory, device)
         increments = []
         for start in range(0, len(frame), 512):
             sl = slice(start, start + 512)
@@ -257,7 +293,7 @@ def run(exploratory: bool = False, device: str = "cuda") -> None:
                 np.testing.assert_array_equal(saved[k], frame[k])
             recovered = np.stack([saved["du"], saved["dv"]], 1)
             np.testing.assert_array_equal(update, recovered)
-        metrics = _evaluate(frame, primary, recovered, period, device)
+        metrics = _evaluate(frame, primary, recovered, control, control_peak, period, device)
         report = dict(
             period=period,
             exploratory=True,

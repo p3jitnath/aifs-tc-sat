@@ -1,0 +1,497 @@
+{
+  "scope": "Exploratory. The peak-wind error in the 2024–2025 spatial evaluation prompted this experiment. These seasons cannot independently validate it.",
+  "periods": {
+    "development": "2023",
+    "test": "2024–2025"
+  },
+  "method": {
+    "reference": "Overlapping cells of the zero-lead AIFS analysis at validity",
+    "primary": "Frozen AIFS model with operational fixes and satellite observations",
+    "adjusted": "Primary forecast with a local wind-speed increase around the forecast maximum, holding direction constant",
+    "control": "Matched AIFS-only spatial model and AIFS-only peak regressor, with the same training periods, tree settings and local adjustment",
+    "peak_ms": "Mean absolute error of the maximum 10 m wind speed over overlapping cells, in m/s",
+    "vector_ms": "Root mean squared vector error for 10 m wind, in m/s",
+    "grid_mse": "Mean of all 28 channel MSEs, each normalised by raw training MSE",
+    "surface_mse": "Normalised MSE across 10 m wind components and mean sea-level pressure",
+    "ri": "A gain of at least 30 kt in the 24 hours from forecast validity",
+    "uncertainty": "Each cyclone receives equal weight. Lower and upper are 95% limits on adjusted minus reference error from 10,000 paired cyclone resamples. Negative differences favour the adjustment."
+  },
+  "development": {
+    "period": "development",
+    "exploratory": true,
+    "training": "2016–2022",
+    "settings": {
+      "loss": "squared_error",
+      "learning_rate": 0.08,
+      "max_iter": 80,
+      "max_leaf_nodes": 9,
+      "l2_regularization": 3.0,
+      "early_stopping": false,
+      "random_state": 42
+    },
+    "primary_scores_sha256": "8fc5521143f778d7a1656f1e45ff5ac8bc5013ca014ce06271036bc0aa51bfe1",
+    "updates_sha256": "bf36333b7c20ab1c2d757718e31a6289513d91901562caa8e7a25d5a10544a2f",
+    "queries": 75337,
+    "adjusted_vs_raw": {
+      "peak_ms": {
+        "storms": 32,
+        "estimate": 0.8708323546886814,
+        "reference": 1.0134672760278955,
+        "difference": -0.14263492133921418,
+        "lower": -0.22874900616665766,
+        "upper": -0.05036276223846282,
+        "improved": 24
+      },
+      "vector_ms": {
+        "storms": 32,
+        "estimate": 2.0811580122943543,
+        "reference": 2.1930533527289806,
+        "difference": -0.11189534043462634,
+        "lower": -0.15016806794660442,
+        "upper": -0.07718659497946075,
+        "improved": 29
+      },
+      "grid_mse": {
+        "storms": 32,
+        "estimate": 1.099991890313607,
+        "reference": 1.2019440370305552,
+        "difference": -0.10195214671694819,
+        "lower": -0.1304252466990582,
+        "upper": -0.07665462253762219,
+        "improved": 31
+      },
+      "surface_mse": {
+        "storms": 32,
+        "estimate": 1.196356130771153,
+        "reference": 1.354243708110118,
+        "difference": -0.15788757733896497,
+        "lower": -0.21575978048140257,
+        "upper": -0.1059349126287349,
+        "improved": 29
+      },
+      "ri_peak_ms": {
+        "storms": 12,
+        "estimate": 1.1025128903643207,
+        "reference": 1.3761099786935018,
+        "difference": -0.27359708832918117,
+        "lower": -0.4545509397903895,
+        "upper": -0.0985298568967044,
+        "improved": 9
+      },
+      "ri_vector_ms": {
+        "storms": 12,
+        "estimate": 2.4881798284919583,
+        "reference": 2.7440335085603444,
+        "difference": -0.25585368006838616,
+        "lower": -0.45665036662261355,
+        "upper": -0.0794753294092301,
+        "improved": 10
+      },
+      "ri_grid_mse": {
+        "storms": 12,
+        "estimate": 1.2294814443085966,
+        "reference": 1.4100750898169088,
+        "difference": -0.18059364550831214,
+        "lower": -0.27063860054596445,
+        "upper": -0.10316039308204847,
+        "improved": 12
+      },
+      "ri_surface_mse": {
+        "storms": 12,
+        "estimate": 1.598597115208726,
+        "reference": 1.9685131181859792,
+        "difference": -0.36991600297725324,
+        "lower": -0.6688233558006983,
+        "upper": -0.13971452706566265,
+        "improved": 10
+      }
+    },
+    "adjusted_vs_primary": {
+      "peak_ms": {
+        "storms": 32,
+        "estimate": 0.8708323546886814,
+        "reference": 1.305642715783485,
+        "difference": -0.43481036109480353,
+        "lower": -0.558236915025797,
+        "upper": -0.29646808888932846,
+        "improved": 27
+      },
+      "vector_ms": {
+        "storms": 32,
+        "estimate": 2.0811580122943543,
+        "reference": 2.079562413292049,
+        "difference": 0.0015955990023051037,
+        "lower": 0.0009189195056245713,
+        "upper": 0.002250624000543766,
+        "improved": 8
+      },
+      "grid_mse": {
+        "storms": 32,
+        "estimate": 1.099991890313607,
+        "reference": 1.0998544279271139,
+        "difference": 0.0001374623864931479,
+        "lower": 7.678794186473381e-05,
+        "upper": 0.00020372895032072513,
+        "improved": 7
+      },
+      "surface_mse": {
+        "storms": 32,
+        "estimate": 1.196356130771153,
+        "reference": 1.1950731484972175,
+        "difference": 0.001282982273935529,
+        "lower": 0.0007166874574048798,
+        "upper": 0.001901470202998201,
+        "improved": 7
+      },
+      "ri_peak_ms": {
+        "storms": 12,
+        "estimate": 1.1025128903643207,
+        "reference": 1.6619481202138209,
+        "difference": -0.5594352298495002,
+        "lower": -1.003968224748036,
+        "upper": -0.07441106687522285,
+        "improved": 9
+      },
+      "ri_vector_ms": {
+        "storms": 12,
+        "estimate": 2.4881798284919583,
+        "reference": 2.4853794250746044,
+        "difference": 0.0028004034173538805,
+        "lower": 0.001052482846221403,
+        "upper": 0.0046835454189428916,
+        "improved": 3
+      },
+      "ri_grid_mse": {
+        "storms": 12,
+        "estimate": 1.2294814443085966,
+        "reference": 1.2291850070119945,
+        "difference": 0.0002964372966021145,
+        "lower": 0.00010161772864750174,
+        "upper": 0.0005153653338054397,
+        "improved": 2
+      },
+      "ri_surface_mse": {
+        "storms": 12,
+        "estimate": 1.598597115208726,
+        "reference": 1.5958303671071077,
+        "difference": 0.002766748101618255,
+        "lower": 0.00094843213404458,
+        "upper": 0.0048100764488491704,
+        "improved": 2
+      }
+    },
+    "adjusted_vs_control": {
+      "peak_ms": {
+        "storms": 32,
+        "estimate": 0.8708323546886814,
+        "reference": 0.884331338038648,
+        "difference": -0.013498983349966687,
+        "lower": -0.027390832169180045,
+        "upper": 0.0006038681246305933,
+        "improved": 22
+      },
+      "vector_ms": {
+        "storms": 32,
+        "estimate": 2.0811580122943543,
+        "reference": 2.0984959873874245,
+        "difference": -0.017337975093070224,
+        "lower": -0.0373977617403591,
+        "upper": 0.002081587069132935,
+        "improved": 19
+      },
+      "grid_mse": {
+        "storms": 32,
+        "estimate": 1.099991890313607,
+        "reference": 1.1051409940419235,
+        "difference": -0.005149103728316451,
+        "lower": -0.01295785319467887,
+        "upper": 0.002844149296779557,
+        "improved": 17
+      },
+      "surface_mse": {
+        "storms": 32,
+        "estimate": 1.196356130771153,
+        "reference": 1.2122950727144761,
+        "difference": -0.015938941943323126,
+        "lower": -0.03657961048809003,
+        "upper": 0.005299180955954202,
+        "improved": 19
+      },
+      "ri_peak_ms": {
+        "storms": 12,
+        "estimate": 1.1025128903643207,
+        "reference": 1.0891294612433613,
+        "difference": 0.013383429120959356,
+        "lower": -0.035758163380673474,
+        "upper": 0.06657326159330534,
+        "improved": 5
+      },
+      "ri_vector_ms": {
+        "storms": 12,
+        "estimate": 2.4881798284919583,
+        "reference": 2.55887934348822,
+        "difference": -0.07069951499626193,
+        "lower": -0.1503140255045641,
+        "upper": 0.008596111052381228,
+        "improved": 9
+      },
+      "ri_grid_mse": {
+        "storms": 12,
+        "estimate": 1.2294814443085966,
+        "reference": 1.2565871558236916,
+        "difference": -0.027105711515095,
+        "lower": -0.05629027615874334,
+        "upper": 0.002076026847004463,
+        "improved": 10
+      },
+      "ri_surface_mse": {
+        "storms": 12,
+        "estimate": 1.598597115208726,
+        "reference": 1.685356460129418,
+        "difference": -0.08675934492069204,
+        "lower": -0.18973783082694096,
+        "upper": 0.002708991274606695,
+        "improved": 9
+      }
+    }
+  },
+  "test": {
+    "period": "test",
+    "exploratory": true,
+    "training": "2016–2022",
+    "settings": {
+      "loss": "squared_error",
+      "learning_rate": 0.08,
+      "max_iter": 80,
+      "max_leaf_nodes": 9,
+      "l2_regularization": 3.0,
+      "early_stopping": false,
+      "random_state": 42
+    },
+    "primary_scores_sha256": "bdb6192b5d5e619fd500b32f3062e8a42dc589cd64a4e3fb7ce8660661f615ce",
+    "updates_sha256": "bb514b40beef988daafe7f503fb3475e0f8c884710aea483e438d157178974cd",
+    "queries": 114124,
+    "adjusted_vs_raw": {
+      "peak_ms": {
+        "storms": 51,
+        "estimate": 0.958826313176279,
+        "reference": 1.197912397960532,
+        "difference": -0.23908608478425297,
+        "lower": -0.3085930152243815,
+        "upper": -0.1701448709345122,
+        "improved": 42
+      },
+      "vector_ms": {
+        "storms": 51,
+        "estimate": 2.286901715059726,
+        "reference": 2.40090211122669,
+        "difference": -0.114000396166964,
+        "lower": -0.15190082422731246,
+        "upper": -0.07934849265191217,
+        "improved": 44
+      },
+      "grid_mse": {
+        "storms": 51,
+        "estimate": 1.2960704469856363,
+        "reference": 1.4152397129043184,
+        "difference": -0.11916926591868204,
+        "lower": -0.14585573576072391,
+        "upper": -0.09435722463911972,
+        "improved": 48
+      },
+      "surface_mse": {
+        "storms": 51,
+        "estimate": 1.456057469141107,
+        "reference": 1.6313917857275386,
+        "difference": -0.17533431658643162,
+        "lower": -0.2309090854897607,
+        "upper": -0.12453047061713596,
+        "improved": 44
+      },
+      "ri_peak_ms": {
+        "storms": 21,
+        "estimate": 1.0833935608843146,
+        "reference": 1.4068722546531442,
+        "difference": -0.32347869376882965,
+        "lower": -0.48503941628955527,
+        "upper": -0.17006696302887725,
+        "improved": 17
+      },
+      "ri_vector_ms": {
+        "storms": 21,
+        "estimate": 2.1361811166935545,
+        "reference": 2.2035813878211457,
+        "difference": -0.06740027112759117,
+        "lower": -0.11358357968097206,
+        "upper": -0.02289891348625758,
+        "improved": 16
+      },
+      "ri_grid_mse": {
+        "storms": 21,
+        "estimate": 1.1024478848436166,
+        "reference": 1.1877108161531436,
+        "difference": -0.085262931309527,
+        "lower": -0.1280010294458668,
+        "upper": -0.05364925659398168,
+        "improved": 20
+      },
+      "ri_surface_mse": {
+        "storms": 21,
+        "estimate": 1.1581811039174976,
+        "reference": 1.2452986018356573,
+        "difference": -0.0871174979181597,
+        "lower": -0.16854872165614004,
+        "upper": -0.02224025414424231,
+        "improved": 15
+      }
+    },
+    "adjusted_vs_primary": {
+      "peak_ms": {
+        "storms": 51,
+        "estimate": 0.958826313176279,
+        "reference": 1.5255945175641694,
+        "difference": -0.5667682043878904,
+        "lower": -0.6784836184010732,
+        "upper": -0.45455551726295274,
+        "improved": 46
+      },
+      "vector_ms": {
+        "storms": 51,
+        "estimate": 2.286901715059726,
+        "reference": 2.2848606923704957,
+        "difference": 0.002041022689230232,
+        "lower": 0.0013681322563916742,
+        "upper": 0.0027535056419034304,
+        "improved": 11
+      },
+      "grid_mse": {
+        "storms": 51,
+        "estimate": 1.2960704469856363,
+        "reference": 1.2958748834944123,
+        "difference": 0.00019556349122407113,
+        "lower": 0.0001274936350552758,
+        "upper": 0.000268302802913517,
+        "improved": 11
+      },
+      "surface_mse": {
+        "storms": 51,
+        "estimate": 1.456057469141107,
+        "reference": 1.4542322098896776,
+        "difference": 0.0018252592514294008,
+        "lower": 0.0011899405938509688,
+        "upper": 0.0025041594938576936,
+        "improved": 11
+      },
+      "ri_peak_ms": {
+        "storms": 21,
+        "estimate": 1.0833935608843146,
+        "reference": 1.8393584059999024,
+        "difference": -0.7559648451155878,
+        "lower": -0.9588491485663374,
+        "upper": -0.518117462183441,
+        "improved": 19
+      },
+      "ri_vector_ms": {
+        "storms": 21,
+        "estimate": 2.1361811166935545,
+        "reference": 2.136596014320126,
+        "difference": -0.00041489762657143103,
+        "lower": -0.001332242338429135,
+        "upper": 0.000548903065173245,
+        "improved": 13
+      },
+      "ri_grid_mse": {
+        "storms": 21,
+        "estimate": 1.1024478848436166,
+        "reference": 1.1024772978241684,
+        "difference": -2.941298055181285e-05,
+        "lower": -0.00011710773835420518,
+        "upper": 6.0673173234820836e-05,
+        "improved": 12
+      },
+      "ri_surface_mse": {
+        "storms": 21,
+        "estimate": 1.1581811039174976,
+        "reference": 1.1584556250693148,
+        "difference": -0.000274521151817142,
+        "lower": -0.001093005557969934,
+        "upper": 0.0005662829501887006,
+        "improved": 12
+      }
+    },
+    "adjusted_vs_control": {
+      "peak_ms": {
+        "storms": 51,
+        "estimate": 0.958826313176279,
+        "reference": 0.9589964971491381,
+        "difference": -0.00017018397285917253,
+        "lower": -0.01286880146755757,
+        "upper": 0.011935698784981297,
+        "improved": 20
+      },
+      "vector_ms": {
+        "storms": 51,
+        "estimate": 2.286901715059726,
+        "reference": 2.290224488219739,
+        "difference": -0.0033227731600131705,
+        "lower": -0.021488010504346698,
+        "upper": 0.015756748497446973,
+        "improved": 28
+      },
+      "grid_mse": {
+        "storms": 51,
+        "estimate": 1.2960704469856363,
+        "reference": 1.2956170026260776,
+        "difference": 0.0004534443595587412,
+        "lower": -0.007861872888731908,
+        "upper": 0.009167089757507282,
+        "improved": 26
+      },
+      "surface_mse": {
+        "storms": 51,
+        "estimate": 1.456057469141107,
+        "reference": 1.4561953922948538,
+        "difference": -0.00013792315374683284,
+        "lower": -0.02046836987962644,
+        "upper": 0.021244104559396796,
+        "improved": 30
+      },
+      "ri_peak_ms": {
+        "storms": 21,
+        "estimate": 1.0833935608843146,
+        "reference": 1.0890327650627065,
+        "difference": -0.005639204178391921,
+        "lower": -0.038692940035343557,
+        "upper": 0.029042432221710344,
+        "improved": 12
+      },
+      "ri_vector_ms": {
+        "storms": 21,
+        "estimate": 2.1361811166935545,
+        "reference": 2.1370752990509416,
+        "difference": -0.000894182357387141,
+        "lower": -0.04235996448127756,
+        "upper": 0.04500546292229673,
+        "improved": 13
+      },
+      "ri_grid_mse": {
+        "storms": 21,
+        "estimate": 1.1024478848436166,
+        "reference": 1.0988336243111452,
+        "difference": 0.0036142605324713806,
+        "lower": -0.01472845501322892,
+        "upper": 0.026190742647547952,
+        "improved": 10
+      },
+      "ri_surface_mse": {
+        "storms": 21,
+        "estimate": 1.1581811039174976,
+        "reference": 1.1546550177732515,
+        "difference": 0.003526086144246099,
+        "lower": -0.044506195452008505,
+        "upper": 0.062065542463835305,
+        "improved": 14
+      }
+    }
+  }
+}

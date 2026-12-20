@@ -2,9 +2,9 @@
 
 ## Overview
 
-AIFS-TCSAT revises tropical cyclone forecasts as operational fixes and satellite observations arrive. It updates 28 fields on a 32 × 32 grid and estimates the probability of rapid intensification. Each reissue uses only information available by its issue time.
+AIFS-TCSAT revises tropical cyclone forecasts as operational fixes and satellite observations arrive. It updates 28 fields on a 32 × 32 grid and estimates the probability of rapid intensification. Reissues cover 6–24 hours ahead. The replay treats satellite scans as available when acquisition ends.
 
-The spatial model trained on 192 cyclones (2016–2022) and used 2023 for calibration. On 51 cyclones with matching analyses (2024–2025), full-grid mean squared error fell 8.43% against raw AIFS after normalising each field. The AIFS-only control achieved 8.47%. The revised maps underestimated peak winds during rapid intensification.
+The spatial model trained on 192 cyclones (2016–2022) and used 2023 for calibration. On 51 cyclones with matching analyses (2024–2025), full-grid mean squared error fell 8.43% against raw AIFS after normalising each field. The AIFS-only control achieved 8.47%. The revised maps smoothed peak winds during rapid intensification.
 
 ## Setup
 
@@ -29,6 +29,14 @@ uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.spa
 ```
 
 The replay writes maps to `outputs/field-v2/replay/paired/test/fields.nc`. The [paired scores](reports/spatial-scores.json) include lead times, storm counts and uncertainty. The [earlier scores](reports/field-scores.json) cover the first field model.
+
+To reproduce the [exploratory peak-wind comparison](reports/peak-wind-scores.json) after verification, run
+
+```sh
+uv run python -m aifs_tcint.fields.spatial.peak_wind --exploratory
+```
+
+Match `outputs/field-v2/peak-wind/test/wind_updates.npz` to the original maps by `snapshot_id` and `sample_id`. Add `du` and `dv` to `10u` and `10v` in m/s. The 2024–2025 results motivated this adjustment, so it needs independent validation.
 
 ## Citation
 

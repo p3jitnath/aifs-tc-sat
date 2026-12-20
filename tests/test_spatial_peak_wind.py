@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from aifs_tcint.fields.spatial.peak_wind import _measure, restore_peak
+from aifs_tcint.fields.spatial.peak_wind import _measure, _paired_features, restore_peak
 
 
 def test_peak_projection_is_local_and_preserves_direction():
@@ -32,3 +32,19 @@ def test_peak_wind_score_masks_both_maxima_and_vector_errors():
     score = _measure(field, analysis, mask)
     assert score[0].tolist() == [4.0, 4.0, 16.0]
     assert score[1].isnan().all()
+
+
+def test_paired_peak_control_excludes_fixes_and_satellite_profiles():
+    """Changing a fix or cloud observation must leave the control exactly unchanged."""
+    speed = np.array([[12.0, 5.0], [15.0, 8.0]])
+    dynamics = np.array([[1.5], [-2.0]])
+    fixes = np.array([[42.0], [51.0]])
+    clouds = np.array([[np.nan, 1.0], [0.5, 0.2]])
+    original = _paired_features(speed, (dynamics, fixes, clouds))
+    changed = _paired_features(speed, (dynamics, fixes + 5, clouds + 1))
+    np.testing.assert_array_equal(original["control"], np.column_stack([speed, dynamics]))
+    np.testing.assert_array_equal(original["control"], changed["control"])
+    np.testing.assert_array_equal(
+        original["observed"][:, 3:], np.column_stack([fixes, clouds])
+    )
+    assert not np.array_equal(original["observed"], changed["observed"], equal_nan=True)
