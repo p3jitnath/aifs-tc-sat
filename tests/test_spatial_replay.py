@@ -143,6 +143,7 @@ def test_exported_maps_reproduce_full_and_core_errors(tmp_path, monkeypatch):
             as_of_time=["before", "before"],
             valid_time=["after", "after"],
             sample_index=[0, 1],
+            ri_label=[1, 0],
         )
     )
     frame.to_csv(out / "queries.csv", index=False)
@@ -169,6 +170,8 @@ def test_exported_maps_reproduce_full_and_core_errors(tmp_path, monkeypatch):
     record = field_verify.verify("cpu", out)
     assert record["spatially_varying_maps"] == 56
     assert record["max_core_relative_error"] == 0
+    assert record["extrema_mae"]["wind_ms"]["estimate"] == pytest.approx(np.sqrt(2))
+    assert record["extrema_mae"]["ri_pressure_hpa"]["storms"] == 1
     saved["core_corrected"][0, 0] = 0
     np.savez(out / "field_errors.npz", **saved)
     with pytest.raises(AssertionError):
@@ -308,3 +311,14 @@ def test_control_calibration_never_reads_clouds_and_preserves_history_order():
     observed = model.terms(rows, "observed", prediction)
     torch.testing.assert_close(observed[:, :, :-1], terms[:, :, :-1])
     assert observed[:, 0, -1, 15, 15].gt(0).tolist() == [False, True, False]
+
+
+def test_extrema_use_only_the_intersection_with_the_analysis():
+    """Prevent a peak outside common support from influencing the physical scores."""
+    fields = torch.tensor([[[[3.0, 100.0]], [[4.0, 7.0]], [[99800.0, 92000.0]]]]).repeat(
+        2, 1, 1, 1
+    )
+    mask = torch.tensor([[[[True, False]]], [[[False, False]]]])
+    actual = field_verify.extrema(fields, mask)
+    assert actual[0].tolist() == [5.0, 998.0]
+    assert actual[1].isnan().all()

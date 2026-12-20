@@ -89,3 +89,41 @@ def test_paired_scans_require_the_same_snapshot_and_minimum_time_gap():
     acquired = now - pd.to_timedelta([45, 60, 44, 0], unit="min")
     keep = paired_scans(current, np.arange(4), acquired)
     np.testing.assert_array_equal(keep, [True, False, False, False])
+
+
+def test_paired_precision_matches_explicit_storm_draws_including_ties():
+    """Reproduce weighted AP when scores tie and some replicates lack RI."""
+    from sklearn.metrics import average_precision_score
+
+    from aifs_tcint.fields.spatial.risk import precision_intervals
+
+    frame = pd.DataFrame(
+        dict(
+            storm_id=list("aaabbbc"),
+            ri_label=[1, 0, 1, 0, 0, np.nan, 0],
+            control=[0.8, 0.8, 0.2, 0.9, 0.2, 0.4, 0.3],
+            observed=[0.6, 0.8, 0.9, 0.4, 0.8, 0.7, 0.1],
+        )
+    )
+    frame["previous"] = frame["control"]
+    frame["updated"] = frame["observed"]
+    actual = precision_intervals(frame, 100)
+    known = frame.dropna()
+    codes = pd.factorize(known.storm_id, sort=True)[0]
+    diff = []
+    for row in np.random.default_rng(42).integers(0, 3, (100, 3)):
+        if 0 not in row:
+            continue
+        weights = np.bincount(row, minlength=3)[codes] / np.bincount(codes)[codes]
+        values = [
+            average_precision_score(known.ri_label, known[k], sample_weight=weights)
+            for k in ("observed", "control")
+        ]
+        diff.append(values[0] - values[1])
+    assert actual["replicates"] == len(diff) < 100
+    np.testing.assert_allclose(
+        actual["updated_vs_previous"]["ci95"], np.quantile(diff, [0.025, 0.975])
+    )
+    assert actual["updated_vs_previous"] == actual["observed_vs_control"]
+    with pytest.raises(ValueError, match="RI event"):
+        precision_intervals(frame.assign(ri_label=0))

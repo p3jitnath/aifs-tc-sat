@@ -28,7 +28,16 @@ from . import (
 )
 from .archive import SPATIAL
 from .replay import freeze, replay
-from .risk import HISTORY_DROPOUT, RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
+from .risk import (
+    HISTORY_DROPOUT,
+    RISK,
+    THRESHOLD,
+    WEIGHT,
+    fit_risk,
+    precision_intervals,
+    replay_risk,
+    verify_risk,
+)
 from .scores import coverage, sensitivity, summarize
 from .training import train
 
@@ -136,6 +145,11 @@ def _write_summary(directory):
         matched["all"]["storms"],
     ):
         raise ValueError("Spatial scores differ from the original verification coverage")
+    alerts = pd.read_csv(
+        confine(RISK / "test/probabilities.csv", must_exist=True),
+        usecols=["storm_id", "ri_label", "previous", "updated", "observed", "control"],
+        float_precision="round_trip",
+    )
     summary = dict(
         method=dict(
             split={"fit": "2016–2022", "calibration": "2023", "test": "2024–2025"},
@@ -152,6 +166,7 @@ def _write_summary(directory):
         coverage=counts,
         spatial=spatial,
         sensitivity=subsets,
+        average_precision=precision_intervals(alerts),
         verification=json.loads((folder / "verification.json").read_text()),
         risk=json.loads(confine(RISK / "test/scores.json", must_exist=True).read_text()),
     )

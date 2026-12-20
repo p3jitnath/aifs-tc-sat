@@ -307,6 +307,75 @@ def _previous(q, period):
     return np.mean(values, axis=0)
 
 
+def _average_precisions(storm, events, probability, multiplicity):
+    """Evaluate tied thresholds exactly by grouping on positive-event scores."""
+    # Only a threshold containing a positive example changes recall. Each
+    # negative first contributes at the next positive threshold below it.
+    scores = -probability
+    thresholds = np.unique(scores[events])
+    index = thresholds.searchsorted(scores)
+    count = np.bincount(storm)
+    hits = np.zeros((len(count), len(thresholds) + 1))
+    total = np.zeros_like(hits)
+    np.add.at(total, (storm, index), 1 / count[storm])
+    np.add.at(hits, (storm[events], index[events]), 1 / count[storm[events]])
+    denominator = total[:, :-1].cumsum(1)
+    result = []
+    for start in range(0, len(multiplicity), 128):
+        weights = multiplicity[start : start + 128]
+        delta = weights @ hits[:, :-1]
+        mass = weights @ denominator
+        precision = np.divide(delta.cumsum(1), mass, out=np.zeros_like(delta), where=mass > 0)
+        result.append((precision * delta).sum(1) / delta.sum(1))
+    return np.concatenate(result)
+
+
+def precision_intervals(frame: pd.DataFrame, draws: int = 10000) -> dict:
+    """Estimate paired uncertainty in RI average precision by resampling storms.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Verified forecast probabilities, storm identifiers and optional RI labels.
+    draws : int, optional
+        Number of whole-cyclone bootstrap replicates.
+
+    Returns
+    -------
+    dict
+        Changes in cyclone-weighted average precision and paired 95% intervals.
+        Replicates with no positive events have undefined average precision and
+        are excluded from both arms of each comparison.
+    """
+    known = frame[frame.ri_label.notna()]
+    storm, names = pd.factorize(known.storm_id, sort=True)
+    events = known.ri_label.to_numpy() == 1
+    if not events.any():
+        raise ValueError("At least one RI event is required")
+    n = len(names)
+    indices = np.random.default_rng(42).integers(0, n, (draws, n))
+    copies = np.zeros((draws, n))
+    np.add.at(copies, (np.arange(draws)[:, None], indices), 1)
+    keep = copies[:, np.unique(storm[events])].sum(1) > 0
+    if not keep.any():
+        raise ValueError("No sampled cyclone has an RI event")
+    copies = np.vstack((np.ones(n), copies[keep]))
+    report = {"storms": n, "replicates": int(keep.sum())}
+    for new, old in (("updated", "previous"), ("observed", "control")):
+        a, b = (
+            _average_precisions(storm, events, known[key].to_numpy(), copies)
+            for key in (new, old)
+        )
+        diff = a - b
+        report[new + "_vs_" + old] = dict(
+            estimate=a[0],
+            reference=b[0],
+            difference=diff[0],
+            ci95=np.quantile(diff[1:], [0.025, 0.975]).tolist(),
+        )
+    return report
+
+
 def risk_scores(frame: pd.DataFrame, threshold: float) -> dict:
     """Compare the RI extension, previous probability and matched standalone models.
 

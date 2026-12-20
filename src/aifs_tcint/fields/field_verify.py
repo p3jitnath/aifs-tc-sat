@@ -12,6 +12,7 @@ import torch
 from ..paths import confine
 from .field_archive import ROOT, digest
 from .field_data import OUTPUTS
+from .field_scores import compare
 
 
 def _disk(centers: np.ndarray) -> np.ndarray:
@@ -21,6 +22,38 @@ def _disk(centers: np.ndarray) -> np.ndarray:
     lat = origin + offset[None, :, None]
     cosine = np.sin(origin) * np.sin(lat) + np.cos(origin) * np.cos(lat) * np.cos(offset)
     return (cosine >= np.cos(150 / 6371.0088))[:, None]
+
+
+def extrema(fields: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Measure peak 10 m wind speed and minimum pressure on common cells.
+
+    Parameters
+    ----------
+    fields : torch.Tensor
+        Eastward and northward winds in m/s and sea-level pressure in Pa,
+        with shape (forecast, 3, y, x).
+    mask : torch.Tensor
+        Available analysis pixels, shape (forecast, 1, y, x).
+
+    Returns
+    -------
+    torch.Tensor
+        Maximum speed in m/s and minimum pressure in hPa. Unmatched maps
+        return NaN for both quantities.
+    """
+    u, v, pressure = fields.double().unbind(1)
+    valid = mask[:, 0]
+    peak = torch.hypot(u, v).masked_fill(~valid, -torch.inf).amax((1, 2))
+    low = pressure.masked_fill(~valid, torch.inf).amin((1, 2)) / 100
+    values = torch.stack([peak, low], 1)
+    return values.masked_fill(~valid.any((1, 2))[:, None], torch.nan)
+
+
+def _extreme_errors(frame, differences):
+    """Distinguish errors in within-map extrema from scalar intensity errors."""
+    errors = pd.DataFrame(differences, columns=["wind_ms", "pressure_hpa"]).abs()
+    during_ri = errors.where(frame.ri_label.eq(1)).add_prefix("ri_")
+    return pd.concat([errors, during_ri], axis=1).groupby(frame.storm_id).mean()
 
 
 def verify(device: str, spatial: Path | None = None) -> dict:
@@ -55,6 +88,7 @@ def verify(device: str, spatial: Path | None = None) -> dict:
     frame = pd.read_csv(queries)
     differences = []
     core = []
+    extreme_changes = []
     spread = []
     truth = torch.as_tensor(np.load(data / "analysis.npy"), device=device)
     raw = torch.as_tensor(np.load(data / "forecast.npy"), device=device)
@@ -62,6 +96,9 @@ def verify(device: str, spatial: Path | None = None) -> dict:
         mask = torch.as_tensor(verification["mask"], device=device)
     with np.load(data / "predictors.npz") as predictors:
         centers = predictors["centers"][frame.sample_index]
+    if spatial is not None:
+        reference = extrema(truth[:, 20:23], mask)
+        forecast = extrema(raw[:, 20:23], mask) - reference
     with nc.Dataset(path) as archive:
         archive.set_auto_mask(False)
         for key in ("snapshot_id", "sample_id", "storm_id", "valid_time", "as_of_time"):
@@ -87,6 +124,8 @@ def verify(device: str, spatial: Path | None = None) -> dict:
                 area = torch.as_tensor(_disk(centers[section]), device=device)
                 inner = error.masked_fill(~area, float("nan"))
                 core.append(inner.nanmean((2, 3)).cpu().numpy())
+                revised = extrema(grids[:, 20:23], mask[ids])
+                extreme_changes.append((revised - reference[ids]).cpu().numpy())
             spread.append((grids - raw[ids, : len(OUTPUTS)]).std((2, 3)).cpu().numpy())
     with np.load(directory / "field_errors.npz") as stored:
         estimate = np.concatenate(differences)
@@ -114,7 +153,12 @@ def verify(device: str, spatial: Path | None = None) -> dict:
         ),
     )
     if spatial is not None:
+        raw_changes = forecast.cpu().numpy()[frame.sample_index]
         record.update(
+            extrema_mae=compare(
+                _extreme_errors(frame, np.concatenate(extreme_changes)),
+                _extreme_errors(frame, raw_changes),
+            ),
             max_core_relative_error=float(
                 np.nanmax(
                     abs(estimated_core - expected_core) / np.maximum(expected_core, 1e-18)
