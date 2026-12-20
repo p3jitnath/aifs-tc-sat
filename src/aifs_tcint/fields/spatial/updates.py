@@ -208,6 +208,27 @@ def training_images(archive, records, requests, locations):
     return index, times[0], centers, images
 
 
+def paired_scans(current, indices, acquired):
+    """Require a matching recent image at least 45 minutes after the earlier one.
+
+    Parameters
+    ----------
+    current : pandas.Series
+        Latest eligible acquisition times indexed by snapshot position.
+    indices : numpy.ndarray
+        Positions of candidate earlier measurements.
+    acquired : pandas.DatetimeIndex
+        Acquisition times of the earlier measurements in input order.
+
+    Returns
+    -------
+    numpy.ndarray
+        Joint eligibility mask. A missing current image excludes the pair.
+    """
+    gap = current.reindex(indices).array - acquired
+    return gap >= pd.Timedelta(minutes=45)
+
+
 def cloud_change(current: torch.Tensor, previous: torch.Tensor) -> torch.Tensor:
     """Encode infrared changes only where both frames contain a measurement.
 
@@ -330,8 +351,7 @@ class Observations:
                 if sensor == "geo":
                     current_abi = pd.Series(acquired, index=extra)
                 else:
-                    gap = current_abi.reindex(extra).array - acquired
-                    keep = gap >= pd.Timedelta(minutes=45)
+                    keep = paired_scans(current_abi, extra, acquired)
                     extra, acquired, coordinates, pixels = (
                         values[keep] for values in (extra, acquired, coordinates, pixels)
                     )

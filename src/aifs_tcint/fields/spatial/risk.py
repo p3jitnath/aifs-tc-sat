@@ -18,13 +18,14 @@ from ..field_training import ordered_logits
 from .archive import SPATIAL
 from .inputs import forecast_context
 from .observations import episode_inputs
-from .updates import training_images
+from .updates import paired_scans, training_images
 
 RISK = SPATIAL / "risk"
 SEEDS = (7, 42, 87)
 EPOCHS = 18
 THRESHOLD = 0.2
 WEIGHT = 0.25
+HISTORY_DROPOUT = 0.5
 
 
 def cloud_profile(images: np.ndarray) -> np.ndarray:
@@ -100,14 +101,22 @@ def _predictors(period):
         lookup = keys.get_indexer(records[sensor])
         features = stats[lookup].copy()
         features[lookup < 0] = np.nan
-        if sensor == "geo" and period == "development":
+        if period == "development":
             requests = (
                 q.drop_duplicates("snapshot_id").set_index("snapshot_id").loc[records.index]
             )
-            with np.load(bank / "abi.npz") as archive:
-                index, _, _, images = training_images(
+            source = "abi.npz" if sensor == "geo" else "prior-abi.npz"
+            with np.load(bank / source) as archive:
+                index, acquired, _, images = training_images(
                     archive, records, requests, latest[:, :2]
                 )
+            if sensor == "geo":
+                recent = pd.Series(acquired, index=index)
+            else:
+                keep = paired_scans(recent, index, acquired)
+                index, images = index[keep], images[keep]
+                if (lookup[index] >= 0).any():
+                    raise ValueError("Existing satellite image would be replaced")
             features[index] = cloud_profile(images)
         frames.append(features)
     satellite = np.column_stack([frames[0], frames[0] - frames[1]])[snap]
@@ -170,6 +179,15 @@ def _probability(model, groups):
     return (model(groups)[:, 2] - np.log(2)).sigmoid()
 
 
+def _sample_inputs(features, index, draw):
+    """Randomly withhold cloud changes while retaining the latest image at training."""
+    batch = [x[index] for x in features]
+    profile, change = batch[-1].chunk(2, dim=1)
+    keep = torch.rand(len(index), 1, device=index.device, generator=draw) >= HISTORY_DROPOUT
+    batch[-1] = torch.cat([profile, change * keep], 1)
+    return batch
+
+
 def _fit(seed, features, targets, sampling, validation, path):
     """Select a checkpoint by cyclone-weighted 2023 Brier score."""
     device = targets.device
@@ -181,6 +199,7 @@ def _fit(seed, features, targets, sampling, validation, path):
         model.parameters(), lr=0.002, weight_decay=0.05, fused=targets.is_cuda
     )
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, EPOCHS, eta_min=0.00015)
+    draw = torch.Generator(device=device).manual_seed(seed + 1100)
     best = float("inf")
     retained = None
     for epoch in range(1, EPOCHS + 1):
@@ -188,7 +207,7 @@ def _fit(seed, features, targets, sampling, validation, path):
         choice = order[start + (count * torch.rand(len(count), device=device)).long()]
         for idx in choice[torch.randperm(len(choice), device=device)].split(256):
             opt.zero_grad(set_to_none=True)
-            loss = _loss(model([x[idx] for x in features]), targets[idx])
+            loss = _loss(model(_sample_inputs(features, idx, draw)), targets[idx])
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
@@ -253,7 +272,14 @@ def fit_risk(device: str) -> dict:
     if not np.isfinite(y[fit, :2]).all():
         raise ValueError("Missing cyclone intensity during training")
     targets = torch.as_tensor(y, device=device)
-    record = dict(stats=digest(folder / "stats.pt"), weight=WEIGHT, threshold=THRESHOLD)
+    observed = confine(SPATIAL / "development/observed", must_exist=True)
+    record = dict(
+        stats=digest(folder / "stats.pt"),
+        weight=WEIGHT,
+        threshold=THRESHOLD,
+        history_dropout=HISTORY_DROPOUT,
+        images={key: digest(observed / key) for key in ("abi.npz", "prior-abi.npz")},
+    )
     for arm in ("control", "observed"):
         inputs = _normalize(groups, stats, arm == "observed")
         record[arm] = {}

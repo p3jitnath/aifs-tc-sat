@@ -65,3 +65,27 @@ def test_risk_scores_equalise_storm_weights_and_count_unique_events():
     frame.loc[0, "updated"] = 1.1
     with pytest.raises(ValueError, match="probability"):
         risk_scores(frame, 0.2)
+
+
+def test_cloud_history_dropout_preserves_current_profiles_and_inputs():
+    """Withhold whole change profiles per example and keep the archive immutable."""
+    from aifs_tcint.fields.spatial.risk import _sample_inputs
+
+    values = [torch.ones(64, k) for k in (3, 4, 84)]
+    index = torch.arange(64)
+    xs = _sample_inputs(values, index, torch.Generator().manual_seed(7))
+    assert all(x.eq(1).all() for x in values)
+    assert all(x.eq(1).all() for x in xs[:-1])
+    assert xs[-1][:, :42].eq(1).all()
+    assert xs[-1][:, 42:].sum(1).unique().tolist() == [0, 42]
+
+
+def test_paired_scans_require_the_same_snapshot_and_minimum_time_gap():
+    """Discard missing, simultaneous and too-recent infrared comparisons."""
+    from aifs_tcint.fields.spatial.updates import paired_scans
+
+    now = pd.Timestamp("2020-07-04", tz="UTC")
+    current = pd.Series([now] * 3, index=[0, 2, 3])
+    acquired = now - pd.to_timedelta([45, 60, 44, 0], unit="min")
+    keep = paired_scans(current, np.arange(4), acquired)
+    np.testing.assert_array_equal(keep, [True, False, False, False])

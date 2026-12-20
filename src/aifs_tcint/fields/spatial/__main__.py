@@ -28,7 +28,7 @@ from . import (
 )
 from .archive import SPATIAL
 from .replay import freeze, replay
-from .risk import RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
+from .risk import HISTORY_DROPOUT, RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
 from .scores import coverage, summarize
 from .training import train
 
@@ -206,8 +206,15 @@ def run(stage: str, device: str, workers: int) -> None:
             confine("configs/spatial_risk.json", must_exist=True)
         )
         print("Published checkpoint set" if published else "Local refit")
-        if risk["threshold"] != THRESHOLD or risk["weight"] != WEIGHT:
-            raise ValueError("Changed RI probability or alert rule")
+        if (
+            risk["threshold"] != THRESHOLD
+            or risk["weight"] != WEIGHT
+            or risk["history_dropout"] != HISTORY_DROPOUT
+        ):
+            raise ValueError("Changed RI training, probability or alert rule")
+        for key, name in IMAGES.items():
+            if any(p.get(key) != risk["images"][name] for p in pairs):
+                raise ValueError("Field and RI fits used different observation archives")
         if stage == "test":
             replay(folder, "test", device, export=True)
             replay_risk("test", device, risk)

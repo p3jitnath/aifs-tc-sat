@@ -1,7 +1,12 @@
 {
-  "stats": "58a345e30a4b4d991bf15b3a715659e0dddbe6aa7f9c147aff32ba37c7c6fe8c",
+  "stats": "ceeda09bee01d0a3c50e5004822c048154a260fb453788bca5989a8fad7b6f7c",
   "weight": 0.25,
   "threshold": 0.2,
+  "history_dropout": 0.5,
+  "images": {
+    "abi.npz": "c88b8fcb0e65924e0c981dc3cfefe48eacd9df73623025749eee32902034e4ef",
+    "prior-abi.npz": "555444b08178c1933ac971e36817cdca972da2deb637bfc362a72d8f382ab5d8"
+  },
   "control": {
     "7": {
       "epoch": 12,
@@ -22,18 +27,18 @@
   "observed": {
     "7": {
       "epoch": 11,
-      "brier": 0.049284748250861224,
-      "sha256": "3d59a196a18276ecae2e577de3a2c7b4f5ec0dacfd59e6bc0d9ee882a90c53ad"
+      "brier": 0.04767003326929535,
+      "sha256": "98c57f31d807d75b1a550d835622125d1f31fedb16f09913cc1bc26ca7d44196"
     },
     "42": {
       "epoch": 12,
-      "brier": 0.049909190667677406,
-      "sha256": "2ca498a98bc69874300f60e47b8ee602c6a9c69a93a41169aa0627c0db6e72f6"
+      "brier": 0.047099034045563176,
+      "sha256": "b4b25d4e5db569deebcdb610dc4484c95a10f4eea46d868fddd4df26274a97a6"
     },
     "87": {
-      "epoch": 14,
-      "brier": 0.0486179028222653,
-      "sha256": "6c0ef101752c17b6f0a24e07957bbd6958c87c6f571ac4e52bf96e1f7a1c1948"
+      "epoch": 12,
+      "brier": 0.0464090329504046,
+      "sha256": "3c8adc8c4c8622e0a150acffef6a751f423232cb99e0651fe2ce2ffc315bb593"
     }
   }
 }
