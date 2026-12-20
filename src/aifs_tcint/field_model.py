@@ -55,19 +55,33 @@ class FieldAdapter(nn.Module):
         Permit learned translation before adding spatial residuals.
     ordered : bool, optional
         Return six extra spacings for the wind-change distribution.
+    multiscale : bool, optional
+        Learn separate local weights for two scales of spatial variation.
     """
 
-    def __init__(self, features: int, transport: bool = True, ordered: bool = False):
+    def __init__(
+        self,
+        features: int,
+        transport: bool = True,
+        ordered: bool = False,
+        multiscale: bool = False,
+    ):
         """Initialize the correction layers at the identity forecast."""
         super().__init__()
         self.transport = transport
+        self.multiscale = multiscale
         self.register_buffer("center", torch.zeros(1, len(CHANNELS), 1, 1))
         self.register_buffer("scale", torch.ones_like(self.center))
         self.register_buffer("errors", torch.ones(1, len(OUTPUTS), 1, 1))
         coord = torch.linspace(-1, 1, 32)
         x, y = torch.meshgrid(coord, coord, indexing="xy")
         self.register_buffer("grid", torch.stack([x, y, (x * x + y * y).sqrt()])[None])
-        self.encode = nn.Sequential(_conv(2 * len(CHANNELS) + 3, 32), _conv(32, 32))
+        extra = 2 * len(OUTPUTS) if multiscale else 0
+        self.encode = (
+            nn.Sequential(_conv(2 * len(CHANNELS) + 3 + extra, 48), _conv(48, 32))
+            if multiscale
+            else nn.Sequential(_conv(2 * len(CHANNELS) + 3, 32), _conv(32, 32))
+        )
         self.spatial = nn.Sequential(
             _conv(32, 48, 2), _conv(48, 64, 2), _conv(64, 64, 2), nn.AvgPool2d(2), nn.Flatten()
         )
@@ -91,7 +105,7 @@ class FieldAdapter(nn.Module):
         self.mixing = nn.Parameter(torch.zeros(1, len(OUTPUTS), 1, 1))
         self.condition = nn.Linear(96, 64)
         self.update = nn.Sequential(
-            _conv(32, 32), _conv(32, 32), nn.Conv2d(32, len(OUTPUTS), 1)
+            _conv(32, 32), _conv(32, 32), nn.Conv2d(32, len(OUTPUTS) + extra, 1)
         )
         self.readout = nn.Sequential(
             nn.Linear(100, 64), nn.SiLU(), nn.Linear(64, 10 if ordered else 4)
@@ -128,6 +142,14 @@ class FieldAdapter(nn.Module):
         features = torch.cat(
             [standardized, evolution, self.grid.expand(len(raw), -1, -1, -1)], 1
         )
+        if self.multiscale:
+            anomaly = raw[:, : len(OUTPUTS)] - self.center[:, : len(OUTPUTS)]
+            bands = [
+                (F.avg_pool2d(anomaly, k, 1, k // 2, count_include_pad=False) - anomaly)
+                / self.errors
+                for k in (3, 7)
+            ]
+            features = torch.cat([features, *(band.clamp(-4, 4) for band in bands)], 1)
         local = self.encode(features.contiguous(memory_format=torch.channels_last))
         joint = self.joint(torch.cat([self.spatial(local), self.tabular(context)], 1))
         shift = 4 * torch.tanh(self.shift(joint).float() / 4)
@@ -140,6 +162,9 @@ class FieldAdapter(nn.Module):
             anomaly = base - self.center[:, : len(OUTPUTS)]
             moved = translate(anomaly, shift) - anomaly
             base = base + self.mixing.sigmoid() * moved
+        if self.multiscale:
+            additive, fine, broad = residual.chunk(3, 1)
+            residual = additive + torch.tanh(fine) * bands[0] + torch.tanh(broad) * bands[1]
         corrected = base + residual * self.errors
         wind = corrected[:, 20:22].square().sum(1).clamp_min(1e-6).sqrt()
         pressure = (corrected[:, 22] - 100000) / 1000

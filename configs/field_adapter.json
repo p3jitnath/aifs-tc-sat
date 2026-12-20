@@ -1,0 +1,113 @@
+{
+  "fit": "2016-2022",
+  "calibration": "2023",
+  "test": "2024-2025",
+  "seeds": [
+    42,
+    7,
+    87
+  ],
+  "epochs": 18,
+  "ri_weight": 3,
+  "threshold": 0.2,
+  "systems": {
+    "path": {
+      "intensity_weight": 1.5,
+      "multiscale": false,
+      "satellite": false
+    },
+    "focus": {
+      "intensity_weight": 4,
+      "multiscale": false,
+      "satellite": false
+    },
+    "scale": {
+      "intensity_weight": 4,
+      "multiscale": true,
+      "satellite": false
+    },
+    "scalesat": {
+      "intensity_weight": 4,
+      "multiscale": true,
+      "satellite": true
+    }
+  },
+  "common": {
+    "trajectory": true,
+    "ordered": true,
+    "transport": true
+  },
+  "weighting": {
+    "wind": [
+      "maps",
+      "prior"
+    ],
+    "pressure": [
+      "path",
+      "focus",
+      "prior"
+    ],
+    "ri": [
+      "path",
+      "focus",
+      "prior"
+    ]
+  },
+  "ensembles": {
+    "maps": {
+      "scale42": {
+        "epoch": 6,
+        "sha256": "f31a8bc097fbdf354c636b9c241827e11b05cb6c56cd88e6b392e291d8220243"
+      },
+      "scale7": {
+        "epoch": 2,
+        "sha256": "4a4ad7c991291e11a4f72755e66ce7371848628e161ddbc16fd1a15e40da4e51"
+      },
+      "scale87": {
+        "epoch": 5,
+        "sha256": "b925f87747e8f3ece2c33465058b601eaf970689aebc632d3cdf48e460a660c1"
+      },
+      "scalesat42": {
+        "epoch": 4,
+        "sha256": "fee0e1b8f4dad4dc1afadfbb73e02f7416a3788508a64748380c5bd41e4e6e90"
+      },
+      "scalesat7": {
+        "epoch": 7,
+        "sha256": "ec4d9dc5abd45f1ecd1480d4c7cde7260bc6711823fc480a7084c6c2be3fc4bc"
+      },
+      "scalesat87": {
+        "epoch": 5,
+        "sha256": "0543536ca27b0269d620a85b9bb185a38849f31e55af080bdb9978e6b8279806"
+      }
+    },
+    "focus": {
+      "focus42": {
+        "epoch": 4,
+        "sha256": "c71519fce2453fb993e1d48232df2a591ae5c9c4e6047f4d80e2dd2e3404e1b2"
+      },
+      "focus7": {
+        "epoch": 11,
+        "sha256": "fd6b7bc13f33f54600df0ce8f37ec499be1b8e85ae751d640167db8ea44ecaa4"
+      },
+      "focus87": {
+        "epoch": 18,
+        "sha256": "71fc00b9feac3b25bdb5c0e704f6df9be8cf02189e264e68304e6c82472232f2"
+      }
+    },
+    "path": {
+      "path42": {
+        "epoch": 4,
+        "sha256": "3d2226dcbfe5fda420a9eae7a604b94462a0dd866cf27dd79488b9504fe177db"
+      },
+      "path7": {
+        "epoch": 11,
+        "sha256": "932e49a8418b37e97cd13d9070b1589665f1b28a8b105d4387bd4c90db608822"
+      },
+      "path87": {
+        "epoch": 5,
+        "sha256": "1797878f5fb8f9934c02bcb9edde9c2bec4d8bea580ef1db0be26fd40637cc21"
+      }
+    }
+  },
+  "grid_coefficients_sha256": "d40b5df4b2e0f0cfc5339613a83fffe51a4b31b8b9ec7b1cdd71f9fdab39fb94"
+}

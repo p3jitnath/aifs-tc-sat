@@ -6,7 +6,7 @@ import torch
 
 from aifs_tcint.field_model import FieldAdapter, translate
 from aifs_tcint.field_path import structure
-from aifs_tcint.field_replay import masked_errors
+from aifs_tcint.field_replay import adjust_grid, fit_grid, masked_errors
 from aifs_tcint.field_training import diagnostics, normalize, ordered_logits
 
 
@@ -70,3 +70,20 @@ def test_trajectory_and_analysis_are_separate():
     errors = masked_errors(raw, raw * 3, verify)
     assert errors[0, 0].item() == pytest.approx(4.0)
     assert torch.isnan(errors[1]).all()
+
+
+def test_grid_calibration_shrinks_towards_the_original_adaptor():
+    """Equal-storm calibration is invariant to repeating one cyclone's rows."""
+    products = np.ones((2, 5, 28))
+    products[:, 2] = 0
+    products[0, 3] = 0.4
+    products[1, 3] = 0.8
+    products[:, 4] = 0.3
+    gains = fit_grid(products, np.array(["a", "b"]))
+    expanded = fit_grid(products[[0, 0, 1]], np.array(["a", "a", "b"]))
+    np.testing.assert_allclose(gains, expanded)
+    assert 0.6 < gains[0, 0] < 1
+    assert 0 < gains[0, 1] < 0.3
+    field = torch.ones(2, 28, 32, 32)
+    grid = adjust_grid(field, -field * 4, field, torch.as_tensor(gains, dtype=torch.float32))
+    assert (grid[:, 4] >= 0).all() and (grid[:, 25] <= grid[:, 24]).all()

@@ -49,7 +49,12 @@ def load_member(path: Path, bank: Fields):
     )
     config, stats = saved["config"], saved["stats"]
     context = normalize(bank.context, stats)
-    model = FieldAdapter(context.shape[1], config["transport"], config.get("ordered", False))
+    model = FieldAdapter(
+        context.shape[1],
+        config["transport"],
+        config.get("ordered", False),
+        config.get("multiscale", False),
+    )
     model.load_state_dict(saved["state"])
     model.to(bank.device, memory_format=torch.channels_last).eval()
     return model, context, config["ri_weight"], saved["epoch"]
@@ -71,6 +76,60 @@ def masked_errors(grid, truth, mask):
         Per-query and per-channel MSE. No overlap yields a missing value.
     """
     return ((grid - truth).square() * mask).sum((2, 3)) / mask.sum((2, 3))
+
+
+def adjust_grid(raw, adapted, blur, coefficients):
+    """Apply calibration coefficients on the original physical forecast grid.
+
+    Parameters
+    ----------
+    raw, adapted, blur : torch.Tensor
+        Forecast, network output and local average, shape (n, 28, 32, 32).
+    coefficients : torch.Tensor
+        Network and smoothing coefficients for each channel, shape (28, 2).
+
+    Returns
+    -------
+    torch.Tensor
+        Revised fields in native units with nonnegative moisture and dew
+        point at most the contemporaneous two-meter temperature.
+    """
+    gain, smooth = coefficients.T[:, :, None, None]
+    updated = raw + gain * (adapted - raw) + smooth * (blur - raw)
+    moisture = [4, 9, 14, 19, 26]
+    updated[:, moisture] = updated[:, moisture].clamp_min(0)
+    updated[:, 25] = torch.minimum(updated[:, 25], updated[:, 24])
+    return updated
+
+
+def fit_grid(products, storm_ids):
+    """Fit a regularized spatial update from 2023 overlap statistics.
+
+    Parameters
+    ----------
+    products : numpy.ndarray
+        Five per-query, per-channel inner products of increments and errors.
+    storm_ids : array-like
+        Cyclone keys for the calibration period.
+
+    Returns
+    -------
+    numpy.ndarray
+        Constrained gains anchored at one for the neural correction and zero
+        for a three-by-three local average. Every storm has the same weight.
+    """
+    means = []
+    for storm in np.unique(storm_ids):
+        subset = products[storm_ids == storm]
+        valid = np.isfinite(subset).all((1, 2))
+        if valid.any():
+            means.append(subset[valid].mean(0))
+    aa, bb, ab, ay, by = np.mean(means, axis=0)
+    penalty = 0.1 * (aa + bb) + 1e-18
+    normal = np.stack([aa + penalty, ab, ab, bb + penalty], axis=1).reshape(-1, 2, 2)
+    rhs = np.stack([ay + penalty, by], axis=1)
+    gain = np.linalg.solve(normal, rhs[..., None])[..., 0]
+    return gain.clip([0, -0.25], [1.5, 1.0])
 
 
 def _netcdf(path, frame, centers):
@@ -98,7 +157,12 @@ def _netcdf(path, frame, centers):
 
 @torch.inference_mode()
 def replay(
-    period: str, name: str, members: list[str], device: str, export: bool = False
+    period: str,
+    name: str,
+    members: list[str],
+    device: str,
+    export: bool = False,
+    calibrate: bool = False,
 ) -> None:
     """Apply an arithmetic ensemble on all matching revisions.
 
@@ -114,6 +178,8 @@ def replay(
         Torch inference device.
     export : bool, optional
         Write all 28 corrected fields for every reissue to NetCDF.
+    calibrate : bool, optional
+        Estimate gains on development or apply frozen gains on test.
     """
     bank = Fields(period, device)
     bank.add_trajectory(period)
@@ -124,6 +190,18 @@ def replay(
     hashes = [digest(path) for path in paths]
     models = [load_member(p, bank) for p in paths]
     out = confine(ROOT / "replay" / period / name)
+    gains = None
+    products = []
+    if calibrate and period == "test":
+        source = confine(ROOT / "replay" / "development" / name, must_exist=True)
+        audit = json.loads((source / "audit.json").read_text())
+        if dict(zip(members, hashes, strict=True)) != {
+            k: v["sha256"] for k, v in audit.items()
+        }:
+            raise ValueError("The frozen ensemble has changed")
+        gains = torch.as_tensor(
+            np.load(source / "gains.npy"), device=device, dtype=torch.float32
+        )
     out.mkdir(parents=True, exist_ok=False)
     coords = bank.centers[bank.sample[rows]].cpu().numpy()
     archive = _netcdf(out / "fields.nc", frame, coords) if export else None
@@ -138,6 +216,26 @@ def replay(
                 fields.append(grid)
                 scalars.append(diagnostics(head, bank.persistence[part], weight))
             grid = torch.stack(fields).mean(0)
+            raw = bank.forecast[ids, : len(OUTPUTS)]
+            analysis, mask = bank.analysis[ids], bank.mask[ids]
+            blur = F.avg_pool2d(
+                raw, kernel_size=3, stride=1, padding=1, count_include_pad=False
+            )
+            if gains is not None:
+                grid = adjust_grid(raw, grid, blur, gains)
+            if calibrate and period == "development":
+                a, b, y = grid - raw, blur - raw, analysis - raw
+                products.append(
+                    torch.stack(
+                        [
+                            ((x * z) * mask).sum((2, 3)) / mask.sum((2, 3))
+                            for x, z in ((a, a), (b, b), (a, b), (a, y), (b, y))
+                        ],
+                        1,
+                    )
+                    .cpu()
+                    .numpy()
+                )
             if not grid.isfinite().all():
                 raise ValueError("Nonfinite corrected field")
             if archive is not None:
@@ -145,11 +243,6 @@ def replay(
                 for k, channel in enumerate(OUTPUTS):
                     archive[channel][start : start + len(ids)] = maps[k]
             scores.append(torch.stack(scalars).mean(0).cpu().numpy())
-            raw = bank.forecast[ids, : len(OUTPUTS)]
-            analysis, mask = bank.analysis[ids], bank.mask[ids]
-            blur = F.avg_pool2d(
-                raw, kernel_size=3, stride=1, padding=1, count_include_pad=False
-            )
             raw_mse.append(masked_errors(raw, analysis, mask).cpu().numpy())
             blur_mse.append(masked_errors(blur, analysis, mask).cpu().numpy())
             corrected_mse.append(masked_errors(grid, analysis, mask).cpu().numpy())
@@ -157,6 +250,9 @@ def replay(
     finally:
         if archive is not None:
             archive.close()
+    if products:
+        gains = fit_grid(np.concatenate(products), frame.storm_id.to_numpy())
+        np.save(out / "gains.npy", gains)
     frame[["wind", "pressure", "ri", "delta"]] = np.concatenate(scores)
     frame.to_csv(out / "predictions.csv", index=False)
     np.savez(
@@ -185,5 +281,6 @@ if __name__ == "__main__":
     parser.add_argument("members", nargs="+")
     parser.add_argument("--export", action="store_true")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--calibrate", action="store_true")
     args = parser.parse_args()
-    replay(args.period, args.name, args.members, args.device, args.export)
+    replay(args.period, args.name, args.members, args.device, args.export, args.calibrate)

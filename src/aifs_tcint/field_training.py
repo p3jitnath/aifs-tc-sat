@@ -108,7 +108,12 @@ def normalize(values, stats):
 
 @torch.no_grad()
 def initialize(
-    bank: Fields, train: torch.Tensor, transport: bool, satellite: bool, ordered: bool = False
+    bank: Fields,
+    train: torch.Tensor,
+    transport: bool,
+    satellite: bool,
+    ordered: bool = False,
+    multiscale: bool = False,
 ):
     """Estimate normalization and error scales from fitting forecasts.
 
@@ -122,6 +127,8 @@ def initialize(
         Enable advection and the satellite summaries, respectively.
     ordered : bool, optional
         Supervise ordered thresholds for the 24-hour increment.
+    multiscale : bool, optional
+        Include the two local averaging operators.
 
     Returns
     -------
@@ -136,7 +143,7 @@ def initialize(
     std = torch.nanmean((values - mean).square(), dim=0).sqrt().nan_to_num().clamp_min(1e-5)
     stats = {"columns": columns, "mean": mean, "std": std}
     context = normalize(bank.context, stats)
-    model = FieldAdapter(context.shape[1], transport, ordered).to(
+    model = FieldAdapter(context.shape[1], transport, ordered, multiscale).to(
         bank.device, memory_format=torch.channels_last
     )
     ids = bank.sample[train].unique()
@@ -305,6 +312,7 @@ def train(
     trajectory: bool = False,
     ordered: bool = False,
     intensity_weight: float = 1.5,
+    multiscale: bool = False,
 ) -> None:
     """Fit the adaptor and save the minimum validation-loss checkpoint.
 
@@ -326,6 +334,8 @@ def train(
         Use five-step predictors and ordered wind-change supervision.
     intensity_weight : float, optional
         Extra emphasis on intensity during positive events.
+    multiscale : bool, optional
+        Include local filters and increase the emphasis on spatial losses.
     """
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
@@ -354,6 +364,7 @@ def train(
         transport,
         satellite,
         ordered,
+        multiscale,
     )
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=0.002, weight_decay=0.015, fused=device.startswith("cuda")
@@ -370,10 +381,11 @@ def train(
         trajectory=trajectory,
         ordered=ordered,
         intensity_weight=intensity_weight,
+        multiscale=multiscale,
     )
     print(name, config, len(fit), len(valid), flush=True)
     best, history = float("inf"), []
-    weights = torch.tensor([1, 0.12, 0.75, 0.75, 0.25], device=device)
+    weights = torch.tensor([4 if multiscale else 1, 0.12, 0.75, 0.75, 0.25], device=device)
     for epoch in range(1, epochs + 1):
         model.train()
         choice = order[starts + rng.integers(size)]
@@ -399,6 +411,10 @@ def train(
             + 0.1 * metrics["field"]
             + 0.15 * metrics["surface"]
         )
+        if multiscale:
+            criterion = 0.25 * criterion + 0.75 * (
+                0.4 * metrics["field"] + 0.6 * metrics["surface"]
+            )
         history.append(dict(epoch=epoch, criterion=criterion, **metrics))
         print(
             epoch,
@@ -428,6 +444,7 @@ if __name__ == "__main__":
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--ordered", action="store_true")
     parser.add_argument("--intensity-weight", type=float, default=1.5)
+    parser.add_argument("--multiscale", action="store_true")
     args = parser.parse_args()
     train(
         args.name,
@@ -440,4 +457,5 @@ if __name__ == "__main__":
         args.trajectory,
         args.ordered,
         args.intensity_weight,
+        args.multiscale,
     )
