@@ -10,10 +10,12 @@ import time
 import torch
 
 from ..paths import confine
+from .field_archive import digest
 from .spatial_archive import SPATIAL
 from .spatial_batches import IssuedForecasts
 from .spatial_inputs import ForecastTiles, Verification
 from .spatial_model import ARCHITECTURES
+from .spatial_wide import FAMILIES, Environment
 
 DEFAULT = ("state", "texture", "start", "earlier", "background", "previous", "lagged", "end")
 
@@ -33,6 +35,9 @@ def train(
     operators: bool = True,
     network: str = "multiscale",
     rotate: bool = False,
+    supplement: bool = False,
+    core_weight: float = 0.0,
+    warmup: int = 0,
 ) -> None:
     """Optimize a field model with a moving average of the trainable parameters.
 
@@ -65,7 +70,17 @@ def train(
         Use multiscale features or a short-range convolutional filter.
     rotate : bool, optional
         Rotate each training batch and unrotate outputs before computing errors.
+    supplement : bool, optional
+        Use the additional historical ABI imagery during fitting.
+    core_weight : float, optional
+        Extra training weight around the forecast center. Verification is unchanged.
+    warmup : int, optional
+        Epochs using randomly shifted views of larger environmental maps.
     """
+    if supplement and mode != "observed":
+        raise ValueError("Supplemental imagery requires the observation arm")
+    if warmup and (tuple(families) != FAMILIES or not operators or warmup >= epochs):
+        raise ValueError("Check environmental input order, operators and warmup epochs")
     out = confine(SPATIAL / "models" / name)
     out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(seed)
@@ -73,7 +88,12 @@ def train(
     tiles = ForecastTiles("development", device)
     labels = Verification(tiles)
     bank = IssuedForecasts(
-        tiles, "development", families, operators, observed=mode != "control"
+        tiles,
+        "development",
+        families,
+        operators,
+        observed=mode != "control",
+        supplement=supplement,
     )
     print(
         "input",
@@ -103,7 +123,10 @@ def train(
         lr=lr,
         architecture=architecture,
         network=network,
+        core_weight=core_weight,
+        warmup=warmup,
         rotate=rotate,
+        supplement=digest(tiles.path / "observed" / "abi.npz") if supplement else None,
         mode=mode,
     )
     (out / "settings.json").write_text(json.dumps(config, indent=2) + "\n")
@@ -124,7 +147,12 @@ def train(
         final_div_factor=10,
     )
     tracked, live = list(ema.parameters()), list(model.parameters())
+    axis = torch.arange(32, device=device) - 15.5
+    spatial_weight = 1 + core_weight * torch.exp(
+        -(axis[:, None].square() + axis.square()) / 50
+    )
     best = float("inf")
+    environment = Environment(bank, labels) if warmup else None
     step = 0
     for epoch in range(1, epochs + 1):
         start = time.monotonic()
@@ -133,10 +161,15 @@ def train(
         for idx in order.split(batch):
             optimizer.zero_grad(set_to_none=True)
             rows = bank.select(idx, torch.rand(len(idx), device=device))
-            residual = bank.forward(model, rows, mode, step % 4 if rotate else 0)
-            mask = labels.mask[idx]
-            error = (residual - labels.target[idx]).square()
-            loss = ((error * mask).sum((2, 3)) / mask.sum((2, 3))).mean()
+            if epoch <= warmup:
+                *crop, target, mask = environment.crop(idx)
+            else:
+                crop = None
+                target = labels.target[idx]
+                mask = labels.mask[idx] * spatial_weight
+            residual = bank.forward(model, rows, mode, step % 4 if rotate else 0, crop)
+            error = (residual - target).square()
+            loss = ((error * mask).sum((2, 3)) / mask.sum((2, 3)).clamp_min(1)).mean()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(live, 1.0)
             optimizer.step()
@@ -192,6 +225,9 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=0.002)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--rotate", action="store_true")
+    parser.add_argument("--warmup", type=int, default=0)
+    parser.add_argument("--core-weight", type=float, default=0.0)
+    parser.add_argument("--supplement", action="store_true")
     parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
     parser.add_argument("--families", nargs="+", default=DEFAULT)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")

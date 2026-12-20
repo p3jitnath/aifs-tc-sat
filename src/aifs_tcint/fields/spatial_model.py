@@ -246,9 +246,7 @@ class LocalFilter(nn.Module):
         torch.Tensor
             Signed increments for the 28 physical fields.
         """
-        state = self.stem(planes) + self.scalar(scalars)[:, :, None, None]
-        for block in self.blocks:
-            state = state + block(state)
+        state = self._encode(planes, scalars)
         output = self.head(state).float()
         if not self.operators:
             return output
@@ -256,5 +254,94 @@ class LocalFilter(nn.Module):
             raise ValueError("Local spatial differences are required")
         return output[:, :28] + (output[:, 28:].unflatten(1, (4, 28)).tanh() * stencils).sum(1)
 
+    def _encode(self, planes, scalars):
+        """Fuse the issue context with each spatial location."""
+        state = self.stem(planes) + self.scalar(scalars)[:, :, None, None]
+        for block in self.blocks:
+            state = state + block(state)
+        return state
 
-ARCHITECTURES = {"multiscale": SpatialUNet, "local": LocalFilter}
+
+class VortexFilter(LocalFilter):
+    """Combine local weather corrections with a coherent vortex displacement.
+
+    Parameters
+    ----------
+    channels, context : int
+        Number of spatial predictors and scalar context entries.
+    width, depth : int, optional
+        Filter width and number of convolutional blocks.
+    dropout : float, optional
+        Hidden channel dropout used while fitting.
+    operators : bool, optional
+        Spatial operators are required for coherent transport.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        context: int,
+        width: int = 64,
+        dropout: float = 0.1,
+        depth: int = 2,
+        operators: bool = True,
+    ):
+        """Summarize the core and its azimuthal asymmetry for storm motion."""
+        if not operators:
+            raise ValueError("Vortex transport requires spatial operators")
+        super().__init__(channels, context, width, dropout, depth, operators)
+        self.head = nn.Sequential(nn.SiLU(), nn.Conv2d(width, 4 * 28, 1))
+        self.pool = nn.Sequential(nn.Conv2d(width, 32, 1), nn.SiLU())
+        self.shift = nn.Sequential(
+            nn.Linear(context + 32 * 4, width),
+            nn.LayerNorm(width),
+            nn.SiLU(),
+            nn.Dropout(dropout),
+            nn.Linear(width, 2),
+        )
+        axis = torch.arange(32) - 15.5
+        x, y = torch.meshgrid(axis, axis, indexing="xy")
+        radius = x.square() + y.square()
+        core = torch.exp(-radius / 40)
+        kernel = torch.stack((torch.ones_like(core), core, x * core, y * core))
+        self.register_buffer(
+            "kernel", (kernel / kernel.abs().sum((1, 2), keepdim=True)).flatten(1)
+        )
+        for readout in (self.head[-1], self.shift[-1]):
+            nn.init.zeros_(readout.weight)
+            nn.init.zeros_(readout.bias)
+
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """Adjust the displacement response locally for each state variable.
+
+        Parameters
+        ----------
+        planes, scalars : torch.Tensor
+            Predictor images and scalar issue features.
+        stencils : torch.Tensor, optional
+            East and north gradients, and two mean filter differences.
+
+        Returns
+        -------
+        torch.Tensor
+            Predicted signed increments on the original forecast grid.
+        """
+        if stencils is None:
+            raise ValueError("Vortex transport requires spatial operators")
+        state = self._encode(planes, scalars)
+        summary = (self.pool(state).flatten(2) @ self.kernel.T).flatten(1)
+        vector = self.shift(torch.cat([scalars, summary], 1)).float()
+        movement = 2 * torch.tanh(vector / 2)
+        gradient = (stencils[:, :2] * movement[:, :, None, None, None]).sum(1)
+        residual, fine, broad, response = self.head(state).float().chunk(4, 1)
+        return (
+            residual
+            + fine.tanh() * stencils[:, 2]
+            + broad.tanh() * stencils[:, 3]
+            + gradient * response.sigmoid()
+        )
+
+
+ARCHITECTURES = {"multiscale": SpatialUNet, "local": LocalFilter, "vortex": VortexFilter}

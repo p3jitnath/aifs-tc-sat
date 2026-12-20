@@ -26,6 +26,8 @@ class IssuedForecasts:
         Precompute normalized spatial operators.
     observed : bool, optional
         Load operational observations. Disable for a forecast-only control.
+    supplement : bool, optional
+        Include the available training-only GOES scenes.
     """
 
     def __init__(
@@ -35,10 +37,11 @@ class IssuedForecasts:
         families: tuple[str, ...],
         operators: bool,
         observed: bool = True,
+        supplement: bool = False,
     ):
         """Cache the input images and forecast-to-query index for a single experiment."""
         self.tiles = tiles
-        self.observations = Observations(period, tiles) if observed else None
+        self.observations = Observations(period, tiles, supplement) if observed else None
         self.inputs = tiles.features(families)
         self.context = tiles.context
         self.sample = tiles._tensor(tiles.mapping)
@@ -75,7 +78,7 @@ class IssuedForecasts:
         """
         return self.order[self.start[ids] + (self.count[ids] * quantile).long()]
 
-    def forward(self, model, rows, mode, turns=0):
+    def forward(self, model, rows, mode, turns=0, crop=None):
         """Calculate a normalized residual without any verification inputs.
 
         Parameters
@@ -88,6 +91,8 @@ class IssuedForecasts:
             Control, fixes or observed.
         turns : int, optional
             Counterclockwise quarter turns for rotational augmentation.
+        crop : tuple, optional
+            Training-only translated weather inputs, operators and sensor grid.
 
         Returns
         -------
@@ -102,9 +107,16 @@ class IssuedForecasts:
             images, context = self.observations.inputs(rows, mode)
         else:
             raise ValueError("Observations were not loaded")
-        planes = torch.cat((self.inputs[ids], images), dim=1)
+        if crop is None:
+            weather = self.inputs[ids]
+            stencils = self.stencils[ids] if self.stencils is not None else None
+        else:
+            weather, stencils, grid = crop
+            images = torch.nn.functional.grid_sample(
+                images.float(), grid, mode="nearest", align_corners=True
+            ).half()
+        planes = torch.cat((weather, images), dim=1)
         scalars = torch.cat((self.context[ids], context), dim=1)
-        stencils = self.stencils[ids] if self.stencils is not None else None
         if turns:
             planes, scalars, stencils = self.rotation.augment(planes, scalars, stencils, turns)
         planes = planes.contiguous(memory_format=torch.channels_last)

@@ -161,3 +161,109 @@ def test_local_operators_have_signed_derivatives_and_trainable_coefficients():
     assert estimate.eq(0).all()
     (estimate - 1).square().mean().backward()
     assert model.head[-1].weight.grad[28:].abs().sum() > 0
+
+
+def test_training_images_cannot_overwrite_development_or_arrive_late():
+    """Require a unique, time-eligible missing fit image centered on its fix."""
+    import pandas as pd
+
+    from aifs_tcint.fields.spatial_updates import training_images
+
+    records = pd.DataFrame({"geo": [None, None, "original"]}, index=["a", "b", "c"])
+    requests = pd.DataFrame(
+        {
+            "storm_temporal_role": ["fit", "calibration", "fit"],
+            "as_of_time": ["2020-07-01T12:00:00Z"] * 3,
+        }
+    )
+    archive = {
+        "snapshot": ["a"],
+        "acquired": ["2020-07-01T11:50:00Z"],
+        "created": ["2020-07-01T11:51:00Z"],
+        "center": np.array([[-71.0, 21.0]]),
+        "image": np.ones((1, 8, 24, 24)),
+    }
+    point = np.array([[-71.0, 21.0]] * 3)
+    assert training_images(archive, records, requests, point)[0].tolist() == [0]
+    for alteration in (
+        {"snapshot": ["b"]},
+        {"snapshot": ["c"]},
+        {"snapshot": ["a", "a"]},
+        {"center": np.array([[-71.0, 21.1]])},
+        {"created": ["2020-07-01T12:01:00Z"]},
+    ):
+        with pytest.raises(ValueError):
+            training_images(archive | alteration, records, requests, point)
+
+
+def test_vortex_displacement_is_shared_and_starts_at_zero():
+    """Recover a pure eastward perturbation in every field from the shift head."""
+    from aifs_tcint.fields.spatial_model import VortexFilter
+
+    model = VortexFilter(3, 5, width=8, depth=1).eval()
+    images = torch.randn(2, 3, 32, 32)
+    meta = torch.randn(2, 5)
+    operators = torch.randn(2, 4, 28, 32, 32)
+    assert not model(images, meta, operators).any()
+    with torch.no_grad():
+        model.shift[-1].bias[0] = 1
+    predicted = model(images, meta, operators)
+    torch.testing.assert_close(predicted, operators[:, 0] * np.tanh(0.5))
+
+
+def test_core_uses_the_forecast_grid_and_physical_distance():
+    """One longitude degree spans a shorter distance at higher latitudes."""
+    from aifs_tcint.fields.spatial_replay import core_mask
+
+    centers = np.array([[-70, 0], [-70, 60]])
+    region = core_mask(centers, "cpu")
+    assert region.shape == (2, 1, 32, 32)
+    assert region[1].sum() > region[0].sum()
+    assert region[:, 0, 15:17, 15:17].all()
+    assert not region[:, :, 0].any()
+    assert not region[0, 0, 15, 22] and region[1, 0, 15, 22]
+
+
+def test_environment_target_matching_is_fit_only():
+    """Refuse to train on neighboring storms, missing cycles or calibration labels."""
+    import pandas as pd
+
+    from aifs_tcint.fields.spatial_wide import _pair_index
+
+    tasks = pd.DataFrame(
+        {
+            "storm_id": ["a", "b"],
+            "initialization_time": ["time", "other"],
+            "temporal_role": ["fit", "calibration"],
+        }
+    )
+    rows = pd.DataFrame({"storm_id": ["a"], "valid_time": ["time"], "temporal_role": ["fit"]})
+    np.testing.assert_array_equal(_pair_index(tasks, rows), [0])
+    with pytest.raises(ValueError, match="supervision"):
+        _pair_index(tasks, rows.assign(storm_id="b"))
+    with pytest.raises(ValueError, match="supervision"):
+        _pair_index(tasks, rows.assign(storm_id="b", valid_time="other"))
+
+
+def test_environment_crop_keeps_inputs_independent_of_truth_and_mask():
+    """Perturbing supervision cannot change any cropped weather or observation plane."""
+    from aifs_tcint.fields.spatial_wide import SIZE, WIDTH, Environment
+
+    env = Environment.__new__(Environment)
+    env.device = "cpu"
+    env.lookup = torch.tensor([0, -1])
+    env.rows = torch.zeros(1, SIZE, SIZE, WIDTH + 112 + 29)
+    axis = torch.arange(32)
+    env.grid = torch.stack(torch.meshgrid(axis, axis, indexing="ij"), -1)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(321)
+        before = env.crop(torch.tensor([0]))
+        env.rows[..., WIDTH + 112 :] = 1
+        torch.manual_seed(321)
+        after = env.crop(torch.tensor([0]))
+    for first, last in zip(before[:3], after[:3], strict=True):
+        torch.testing.assert_close(first, last)
+    assert not before[3].any() and not before[4].any()
+    assert after[3].eq(1).all() and after[4].all()
+    with pytest.raises(ValueError, match="fit storms"):
+        env.crop(torch.tensor([1]))

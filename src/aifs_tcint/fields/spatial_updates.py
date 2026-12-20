@@ -164,6 +164,49 @@ def _fix_planes(latest, features):
     return torch.stack(planes, 1).nan_to_num()
 
 
+def training_images(archive, records, requests, locations):
+    """Validate training-only supplemental scenes against the frozen reissues.
+
+    Parameters
+    ----------
+    archive : mapping
+        NOAA image bank with one key per operational snapshot.
+    records : pandas.DataFrame
+        Observation identifiers indexed by snapshot.
+    requests : pandas.DataFrame
+        Unique forecast requests ordered like the records.
+    locations : numpy.ndarray
+        Operational longitudes and latitudes at reissue.
+
+    Returns
+    -------
+    tuple
+        Snapshot indices, acquisition times, storm centers and image planes.
+    """
+    index = records.index.get_indexer(archive["snapshot"])
+    if np.any(index < 0) or len(np.unique(index)) != len(index):
+        raise ValueError("Missing or duplicate supplemental scene")
+    selected = requests.iloc[index]
+    if (
+        not selected.storm_temporal_role.eq("fit").all()
+        or records.geo.iloc[index].notna().any()
+    ):
+        raise ValueError("Supplemental scenes may only fill missing training inputs")
+    times = [
+        pd.DatetimeIndex(pd.to_datetime(values, utc=True, format="mixed"))
+        for values in (archive["acquired"], archive["created"], selected.as_of_time)
+    ]
+    if not ((times[0] <= times[1]) & (times[1] <= times[2])).all():
+        raise ValueError("Supplemental image unavailable at issue")
+    centers = archive["center"]
+    if not np.allclose(centers, locations[index], rtol=0, atol=1e-6):
+        raise ValueError("Supplemental center differs from operational fix")
+    images = archive["image"]
+    if not np.isfinite(images).all():
+        raise ValueError("Invalid supplemental image")
+    return index, times[0], centers, images
+
+
 class Observations:
     """Cache issue-specific images and fix features separately from spatial targets.
 
@@ -173,14 +216,18 @@ class Observations:
         Development or held-out test archive.
     tiles : ForecastTiles
         Forecast index and issue schedule for alignment.
+    supplement : bool, optional
+        Fill missing training images with separately verified NOAA ABI observations.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
     channels = 8 + 2 * SENSORS["geo"] + SENSORS["pmw"] + SENSORS["sar"]
     features = 48 + (channels - 8) + 2 * 4
 
-    def __init__(self, period: str, tiles: ForecastTiles):
+    def __init__(self, period: str, tiles: ForecastTiles, supplement: bool = False):
         """Join observations by snapshot identity and resample in storm coordinates."""
+        if supplement and period != "development":
+            raise ValueError("Supplemental images are restricted to training")
         events, _, queries = episode_inputs(period)
         root = tiles.path / "observed"
         records = pd.read_csv(root / "snapshots.csv").set_index("snapshot_id")
@@ -213,6 +260,15 @@ class Observations:
             stamp = pd.to_datetime(
                 [events[k]["acquisition_end"] for k in sensors], format="mixed", utc=True
             )
+            if sensor == "geo" and supplement:
+                with np.load(root / "abi.npz") as archive:
+                    extra, acquired, coordinates, pixels = training_images(
+                        archive, records, queries.iloc[first], latest[:, :2]
+                    )
+                present = np.concatenate((present, extra))
+                stamp = stamp.append(acquired)
+                centers = np.concatenate((centers, coordinates))
+                images = torch.cat((images, tiles._tensor(pixels)))
             ages = (
                 pd.DatetimeIndex(origin.iloc[present]) - stamp
             ).total_seconds().to_numpy() / 3600
