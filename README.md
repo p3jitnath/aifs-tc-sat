@@ -2,9 +2,9 @@
 
 ## Overview
 
-AIFS-TCSAT updates tropical cyclone forecasts as new observations arrive. Each revision uses only operational fixes and satellite observations available by its issue time. Earlier forecasts stay unchanged, so the systems can be compared at the same lead and verification time.
+AIFS-TCSAT revises tropical cyclone forecasts as operational fixes and satellite observations arrive. It updates 28 fields on a 32 × 32 grid and estimates the probability of rapid intensification. Each reissue uses only information available by its issue time.
 
-The field adaptor revises 28 variables on a 32 × 32 grid around each cyclone. It also estimates intensity and the probability of rapid intensification. The multiyear experiment used 2016–2022 for training, 2023 for calibration and 2024–2025 for testing.
+The spatial model trained on 192 cyclones (2016–2022) and used 2023 for calibration. On 51 cyclones with matching analyses (2024–2025), full-grid mean squared error fell 8.43% against raw AIFS after normalising each field. The AIFS-only control achieved 8.47%. The revised maps underestimated peak winds during rapid intensification.
 
 ## Setup
 
@@ -20,9 +20,15 @@ Tests that require the local forecast or observation archives skip when those fi
 
 ## Reproduction
 
-The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) contains the 2023 experiment, including the storm assignments, audited scores and scripts for both figures. The scores and figures can be regenerated without the original forecast archive.
+The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) reproduces the 2023 results and both figures for 30 cyclones from the released scores. The original prediction archive supports a separate check of all 30,909 matched forecasts.
 
-For the multiyear experiment, run `uv run python -m aifs_tcint.fields --help` for required inputs and stages. The pipeline uses local archives and writes corrected NetCDF maps and [scores](reports/field-scores.json) to `outputs/field-v1/`.
+For the multiyear study, follow the stages listed by `uv run python -m aifs_tcint.fields --help`, then `uv run python -m aifs_tcint.fields.spatial --help`. Both require local archives. To build the historical NOAA training images, run
+
+```sh
+uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.spatial images
+```
+
+The replay writes maps to `outputs/field-v2/replay/paired/test/fields.nc`. The [paired scores](reports/spatial-scores.json) include lead times, storm counts and uncertainty. The [earlier scores](reports/field-scores.json) cover the first field model.
 
 ## Citation
 
