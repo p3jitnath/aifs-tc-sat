@@ -328,9 +328,12 @@ class VortexFilter(LocalFilter):
         torch.Tensor
             Predicted signed increments on the original forecast grid.
         """
+        return self._transport(self._encode(planes, scalars), scalars, stencils)
+
+    def _transport(self, state, scalars, stencils):
+        """Resolve a shared displacement with local physical responses."""
         if stencils is None:
             raise ValueError("Vortex transport requires spatial operators")
-        state = self._encode(planes, scalars)
         summary = (self.pool(state).flatten(2) @ self.kernel.T).flatten(1)
         vector = self.shift(torch.cat([scalars, summary], 1)).float()
         movement = 2 * torch.tanh(vector / 2)
@@ -344,4 +347,86 @@ class VortexFilter(LocalFilter):
         )
 
 
-ARCHITECTURES = {"multiscale": SpatialUNet, "local": LocalFilter, "vortex": VortexFilter}
+class PathFilter(VortexFilter):
+    """Propagate an operational update along the forecast in six-hour steps.
+
+    Parameters
+    ----------
+    channels, context : int
+        Number of spatial predictors and scalar context entries.
+    width, depth : int, optional
+        Local filter width and number of convolutional blocks.
+    dropout : float, optional
+        Hidden channel dropout used while fitting.
+    operators : bool, optional
+        Spatial operators are required for coherent transport.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        context: int,
+        width: int = 64,
+        dropout: float = 0.1,
+        depth: int = 2,
+        operators: bool = True,
+    ):
+        """Share the same convolutional gates between successive AIFS updates."""
+        super().__init__(channels, context, width, dropout, depth, operators)
+        latent = 32
+        self.frame = nn.Sequential(
+            nn.Conv2d(57, latent, 1, bias=False),
+            nn.BatchNorm2d(latent),
+            nn.SiLU(),
+            nn.Conv2d(latent, latent, 3, padding=1),
+        )
+        self.obs = nn.Sequential(
+            nn.Conv2d(34, latent, 3, padding=1, bias=False),
+            nn.SiLU(),
+            nn.Conv2d(latent, latent, 1, bias=False),
+        )
+        self.flow = nn.Conv2d(4 * latent, 2 * latent, 3, padding=1)
+        self.output = nn.Sequential(nn.BatchNorm2d(latent), nn.Conv2d(latent, width, 1))
+
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor, path: tuple
+    ) -> torch.Tensor:
+        """Recurrently update the state up to the requested AIFS forecast lead.
+
+        Parameters
+        ----------
+        planes, scalars : torch.Tensor
+            Predictor images and scalar issue features.
+        stencils : torch.Tensor
+            East and north gradients and two mean filter differences.
+        path : tuple
+            Five fields from one AIFS run, forecast step and fractional reissue step.
+
+        Returns
+        -------
+        torch.Tensor
+            Signed corrections in training error units.
+        """
+        fields, step, issue = path
+        frames = self.frame(fields.flatten(0, 1)).unflatten(0, (-1, 5))
+        observation = self.obs(planes[:, -34:])
+        state = torch.zeros_like(frames[:, 0])
+        for t in range(4):
+            timing = (issue >= t) & (issue < t + 1)
+            update = observation * timing[:, None, None, None]
+            inputs = torch.cat(
+                [frames[:, t], frames[:, t + 1] - frames[:, t], state, update], 1
+            )
+            gate, candidate = self.flow(inputs).chunk(2, 1)
+            evolved = state + (candidate.tanh() - state) * gate.sigmoid()
+            state = torch.where((step > t)[:, None, None, None], evolved, state)
+        hidden = self._encode(planes, scalars) + self.output(state)
+        return self._transport(hidden, scalars, stencils)
+
+
+ARCHITECTURES = {
+    "multiscale": SpatialUNet,
+    "local": LocalFilter,
+    "vortex": VortexFilter,
+    "path": PathFilter,
+}

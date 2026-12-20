@@ -170,11 +170,12 @@ def _crop(source, lon, lat):
 
 def _fetch(job):
     """Keep only a small geolocated training patch and the original source times."""
-    snapshot, issue, lon, lat, number = job
-    path = confine(PATCHES / f"{snapshot}.npz")
+    snapshot, issue, lon, lat, number, prior = job
+    prefix = "prior-" if prior else ""
+    path = confine(PATCHES / f"{prefix}{snapshot}.npz")
     if path.exists():
         return "cached"
-    info = _product(number, issue)
+    info = _product(number, issue - timedelta(hours=int(prior)))
     if info is None:
         return "missing"
     end, created, url, size = info
@@ -202,7 +203,7 @@ def _fetch(job):
     return "saved"
 
 
-def _jobs():
+def _jobs(prior=False):
     """Restrict acquisition to missing fit images at fixed zero and three hour issues."""
     root = confine(FOLDER, must_exist=True)
     records = pd.read_csv(root / "snapshots.csv")
@@ -222,16 +223,17 @@ def _jobs():
         lon, lat = centers[i]
         west = lon < -107 and issue >= datetime(2019, 2, 13, tzinfo=UTC)
         if abs(lon + (137 if west else 75)) < 62:
-            jobs.append((row.Index, issue, lon, lat, 17 if west else 16))
+            jobs.append((row.Index, issue, lon, lat, 17 if west else 16, prior))
     np.random.default_rng(42).shuffle(jobs)
     return jobs
 
 
-def _combine(jobs):
+def _combine(jobs, prior=False):
     """Build one compact sensor bank after rechecking labels, time and centers."""
     records = []
-    for snapshot, issue, lon, lat, _ in jobs:
-        path = confine(PATCHES / f"{snapshot}.npz")
+    prefix = "prior-" if prior else ""
+    for snapshot, issue, lon, lat, _, _ in jobs:
+        path = confine(PATCHES / f"{prefix}{snapshot}.npz")
         if path.is_file():
             with np.load(path) as values:
                 item = {k: values[k] for k in values.files}
@@ -245,7 +247,7 @@ def _combine(jobs):
             np.testing.assert_array_equal(item["center"], [lon, lat])
             records.append(item)
     if records:
-        target = confine(FOLDER / "abi.npz")
+        target = confine(FOLDER / f"{prefix}abi.npz")
         temp = target.with_suffix(".pending.npz")
         np.savez(temp, **{key: np.stack([r[key] for r in records]) for key in records[0]})
         temp.replace(target)
@@ -256,9 +258,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--combine", action="store_true")
+    parser.add_argument("--prior", action="store_true")
     args = parser.parse_args()
     confine(PATCHES).mkdir(exist_ok=True)
-    jobs = _jobs()
+    jobs = _jobs(args.prior)
     print("Eligible", len(jobs))
     if not args.combine:
         counts = {}
@@ -276,4 +279,4 @@ if __name__ == "__main__":
                     print(k, len(pending), counts, datetime.now(UTC))
         if counts.get("failed"):
             raise RuntimeError("Rerun to retry the failed downloads before combining")
-    _combine(jobs)
+    _combine(jobs, args.prior)

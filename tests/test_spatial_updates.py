@@ -267,3 +267,22 @@ def test_environment_crop_keeps_inputs_independent_of_truth_and_mask():
     assert after[3].eq(1).all() and after[4].all()
     with pytest.raises(ValueError, match="fit storms"):
         env.crop(torch.tensor([1]))
+
+
+def test_recurrent_filter_stops_at_the_requested_lead():
+    """Protect the recurrent state from later steps of the same AIFS forecast."""
+    from aifs_tcint.fields.spatial_model import PathFilter
+
+    model = PathFilter(36, 3, width=8, depth=1, dropout=0.0).eval()
+    torch.nn.init.normal_(model.head[-1].weight)
+    planes = torch.randn(2, 36, 32, 32)
+    context = torch.randn(2, 3)
+    operators = torch.randn(2, 4, 28, 32, 32)
+    trajectory = torch.randn(2, 5, 57, 32, 32)
+    step = torch.tensor([1, 4])
+    issue = torch.tensor([0.3, 0.7])
+    before = model(planes, context, operators, (trajectory, step, issue))
+    trajectory[:, 2:] = torch.randn_like(trajectory[:, 2:])
+    after = model(planes, context, operators, (trajectory, step, issue))
+    torch.testing.assert_close(before[0], after[0])
+    assert not torch.allclose(before[1], after[1])

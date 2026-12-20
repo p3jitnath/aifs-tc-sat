@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from .spatial_inputs import ForecastTiles
-from .spatial_model import local_operators
+from .spatial_model import PathFilter, local_operators
 from .spatial_rotation import Rotation
 from .spatial_updates import Observations
 
@@ -59,7 +59,48 @@ class IssuedForecasts:
         self.channels = self.inputs.shape[1] + Observations.channels
         self.features = self.context.shape[1] + Observations.features
         self.rotation = Rotation(tiles, families, self.channels, self.features)
+        self.families = families
+        self.path = None
         tiles.planes.clear()
+
+    def _sequence(self, ids, rows, turns, crop):
+        """Prepare co-moving frames from the anchor only and inject known issue times."""
+        if self.path is None:
+            if self.families[0] != "state":
+                raise ValueError("Path model requires the AIFS state first")
+            mean, std = self.tiles.stats["grid"]
+            fields = self.tiles._load("path")
+            fields.sub_(mean).div_(std)
+            fields[:, 0, 47:] = 0
+            self.path = fields.nan_to_num_().clamp_(-8, 8).half()
+            schedule = self.tiles.queries
+            self.issue = (
+                self.tiles._tensor(
+                    (schedule.anchor_lead_hours - schedule.lead_from_as_of_hours).to_numpy(
+                        copy=True
+                    )
+                )
+                / 6
+            )
+        values = self.path[self.tiles.cycle[ids]]
+        if turns:
+            values = self.rotation.sequence(values, turns)
+        if crop is not None:
+            grid = crop[2]
+            if turns:
+                grid = torch.rot90(grid, turns, (2, 1))
+                x, y = grid.unbind(-1)
+                grid = torch.stack(((-y, x), (-x, -y), (y, -x))[turns - 1], dim=-1)
+            flat = values.flatten(1, 2).float()
+            values = torch.nn.functional.grid_sample(
+                flat, grid, mode="nearest", align_corners=True
+            )
+            values = values.unflatten(1, (5, 57))
+        return (
+            values.float() if not values.is_cuda else values,
+            self.tiles.steps[ids],
+            self.issue[rows],
+        )
 
     def select(self, ids: torch.Tensor, quantile: torch.Tensor | float) -> torch.Tensor:
         """Draw issue rows from within each unique forecast.
@@ -120,11 +161,14 @@ class IssuedForecasts:
         if turns:
             planes, scalars, stencils = self.rotation.augment(planes, scalars, stencils, turns)
         planes = planes.contiguous(memory_format=torch.channels_last)
+        extra = (
+            (self._sequence(ids, rows, turns, crop),) if isinstance(model, PathFilter) else ()
+        )
         if planes.is_cuda:
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                residual = model(planes.bfloat16(), scalars, stencils)
+                residual = model(planes.bfloat16(), scalars, stencils, *extra)
         else:
-            residual = model(planes.float(), scalars, stencils)
+            residual = model(planes.float(), scalars, stencils, *extra)
         return self.rotation.restore(residual, turns) if turns else residual
 
     @torch.no_grad()

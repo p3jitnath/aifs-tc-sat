@@ -190,9 +190,53 @@ def aligned_history(period: str, device: str) -> None:
         print(period, key, organized.shape, float(support.mean()), flush=True)
 
 
+def forecast_path(period: str, device: str) -> None:
+    """Align each own-cycle forecast lead with its predicted vortex position.
+
+    Parameters
+    ----------
+    period : str
+        Development or test inventory.
+    device : str
+        Torch device used for geographic interpolation.
+    """
+    samples, hashes = inventory(period)
+    tasks = samples.drop_duplicates("task_id").reset_index(drop=True)
+    positions = []
+    for uri in tasks.patch_uri:
+        source = confine(SPATIAL / "native" / (hashes[uri] + ".npz"), must_exist=True)
+        with np.load(source) as archive:
+            positions.append(archive["centers"])
+    centers = torch.as_tensor(np.stack(positions), device=device).flatten(0, 1)
+    output = confine(SPATIAL / period / "path.npy")
+    cube = np.lib.format.open_memmap(
+        output, mode="w+", dtype=np.float32, shape=(len(tasks), 5, len(NATIVE), 32, 32)
+    )
+    flat = cube.reshape(-1, len(NATIVE), 32, 32)
+    missing = 0
+    for batch in range(0, len(tasks), 256):
+        subset = tasks.iloc[batch : batch + 256]
+        fields, rings = _native_tiles(subset, hashes, device)
+        for start in range(0, len(subset) * 5, 256):
+            stop = min(start + 256, len(subset) * 5)
+            rows = slice(batch * 5 + start, batch * 5 + stop)
+            idx = torch.arange(start, stop, device=device)
+            values, mask = interpolate(fields, rings, idx // 5, idx % 5, centers[rows])
+            missing += int((~mask).sum())
+            flat[rows] = values.masked_fill(~mask, torch.nan).cpu().numpy()
+    cube.flush()
+    print(
+        "Prepared forecast path", period, cube.shape, "uncovered pixels", missing, flush=True
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("period", choices=PERIODS)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--path", action="store_true")
     args = parser.parse_args()
-    aligned_history(args.period, args.device)
+    if args.path:
+        forecast_path(args.period, args.device)
+    else:
+        aligned_history(args.period, args.device)
