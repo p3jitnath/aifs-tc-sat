@@ -12,11 +12,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..baseline.baseline_dataset import KNOTS_PER_METRE_PER_SECOND, _association_points
-from ..paths import confine
-from .field_archive import PERIODS, ROOT, digest, inventory
-from .spatial_archive import SPATIAL
-from .spatial_observations import episode_inputs
+from ...baseline.baseline_dataset import KNOTS_PER_METRE_PER_SECOND, _association_points
+from ...paths import confine
+from ..field_archive import PERIODS, ROOT, digest, inventory
+from .archive import SPATIAL
+from .observations import episode_inputs
 
 
 def _verified(uri, expected):

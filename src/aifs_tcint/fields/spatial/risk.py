@@ -11,14 +11,14 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from ..paths import confine
-from .field_archive import ROOT, digest
-from .field_scores import alert_scores, compare, match
-from .field_training import ordered_logits
-from .spatial_archive import SPATIAL
-from .spatial_inputs import forecast_context
-from .spatial_observations import episode_inputs
-from .spatial_updates import training_images
+from ...paths import confine
+from ..field_archive import ROOT, digest
+from ..field_scores import alert_scores, compare, match
+from ..field_training import ordered_logits
+from .archive import SPATIAL
+from .inputs import forecast_context
+from .observations import episode_inputs
+from .updates import training_images
 
 RISK = SPATIAL / "risk"
 SEEDS = (7, 42, 87)

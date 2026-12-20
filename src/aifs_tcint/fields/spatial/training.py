@@ -9,13 +9,13 @@ import time
 
 import torch
 
-from ..paths import confine
-from .field_archive import digest
-from .spatial_archive import SPATIAL
-from .spatial_batches import IssuedForecasts
-from .spatial_inputs import ForecastTiles, Verification
-from .spatial_model import ARCHITECTURES
-from .spatial_wide import FAMILIES, Environment
+from ...paths import confine
+from ..field_archive import digest
+from .archive import SPATIAL
+from .batches import IssuedForecasts
+from .inputs import ForecastTiles, Verification
+from .model import ARCHITECTURES
+from .wide import FAMILIES, Environment
 
 
 def train(
@@ -35,6 +35,7 @@ def train(
     rotate: bool = False,
     supplement: bool = False,
     prior_abi: bool = False,
+    evolution: bool = False,
     delay_fraction: float = 0.0,
     core_weight: float = 0.0,
     warmup: int = 0,
@@ -74,6 +75,8 @@ def train(
         Use the additional historical ABI imagery during fitting.
     prior_abi : bool, optional
         Include earlier images paired with the supplemental ABI frames.
+    evolution : bool, optional
+        Replace earlier cloud planes by observed changes on their common support.
     delay_fraction : float, optional
         Probability of substituting a later eligible observation during training.
     core_weight : float, optional
@@ -105,6 +108,7 @@ def train(
         observed=mode != "control",
         supplement=supplement,
         prior_abi=prior_abi,
+        evolution=evolution,
         delays=delay_fraction > 0,
     )
     print(
@@ -140,6 +144,7 @@ def train(
         warmup=warmup,
         rotate=rotate,
         supplement=digest(tiles.path / "observed" / "abi.npz") if supplement else None,
+        evolution=evolution,
         prior_abi=digest(tiles.path / "observed" / "prior-abi.npz") if prior_abi else None,
         mode=mode,
     )
@@ -255,6 +260,7 @@ if __name__ == "__main__":
     parser.add_argument("--core-weight", type=float, default=0.0)
     parser.add_argument("--supplement", action="store_true")
     parser.add_argument("--prior-abi", action="store_true")
+    parser.add_argument("--evolution", action="store_true")
     parser.add_argument("--delay-fraction", type=float, default=0.0)
     parser.add_argument("--network", choices=ARCHITECTURES, default="vortex")
     parser.add_argument("--families", nargs="+", default=FAMILIES)

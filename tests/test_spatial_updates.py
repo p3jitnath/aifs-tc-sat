@@ -6,14 +6,15 @@ import numpy as np
 import pytest
 import torch
 
-from aifs_tcint.fields.spatial_batches import IssuedForecasts
-from aifs_tcint.fields.spatial_fixes import carq_structure
-from aifs_tcint.fields.spatial_inputs import forecast_context
-from aifs_tcint.fields.spatial_model import LocalFilter, local_operators
-from aifs_tcint.fields.spatial_observations import bins, eligible
-from aifs_tcint.fields.spatial_updates import (
+from aifs_tcint.fields.spatial.batches import IssuedForecasts
+from aifs_tcint.fields.spatial.fixes import carq_structure
+from aifs_tcint.fields.spatial.inputs import forecast_context
+from aifs_tcint.fields.spatial.model import LocalFilter, local_operators
+from aifs_tcint.fields.spatial.observations import bins, eligible
+from aifs_tcint.fields.spatial.updates import (
     Observations,
     align_image,
+    cloud_change,
     difference,
     storm_position,
 )
@@ -167,7 +168,7 @@ def test_training_images_cannot_overwrite_development_or_arrive_late():
     """Require a unique, time-eligible missing fit image centered on its fix."""
     import pandas as pd
 
-    from aifs_tcint.fields.spatial_updates import training_images
+    from aifs_tcint.fields.spatial.updates import training_images
 
     records = pd.DataFrame({"geo": [None, None, "original"]}, index=["a", "b", "c"])
     requests = pd.DataFrame(
@@ -198,7 +199,7 @@ def test_training_images_cannot_overwrite_development_or_arrive_late():
 
 def test_vortex_displacement_is_shared_and_starts_at_zero():
     """Recover a pure eastward perturbation in every field from the shift head."""
-    from aifs_tcint.fields.spatial_model import VortexFilter
+    from aifs_tcint.fields.spatial.model import VortexFilter
 
     model = VortexFilter(3, 5, width=8, depth=1).eval()
     images = torch.randn(2, 3, 32, 32)
@@ -213,7 +214,7 @@ def test_vortex_displacement_is_shared_and_starts_at_zero():
 
 def test_core_uses_the_forecast_grid_and_physical_distance():
     """One longitude degree spans a shorter distance at higher latitudes."""
-    from aifs_tcint.fields.spatial_replay import core_mask
+    from aifs_tcint.fields.spatial.replay import core_mask
 
     centers = np.array([[-70, 0], [-70, 60]])
     region = core_mask(centers, "cpu")
@@ -228,7 +229,7 @@ def test_environment_target_matching_is_fit_only():
     """Refuse to train on neighboring storms, missing cycles or calibration labels."""
     import pandas as pd
 
-    from aifs_tcint.fields.spatial_wide import _pair_index
+    from aifs_tcint.fields.spatial.wide import _pair_index
 
     tasks = pd.DataFrame(
         {
@@ -247,7 +248,7 @@ def test_environment_target_matching_is_fit_only():
 
 def test_environment_crop_keeps_inputs_independent_of_truth_and_mask():
     """Perturbing supervision cannot change any cropped weather or observation plane."""
-    from aifs_tcint.fields.spatial_wide import SIZE, WIDTH, Environment
+    from aifs_tcint.fields.spatial.wide import SIZE, WIDTH, Environment
 
     env = Environment.__new__(Environment)
     env.device = "cpu"
@@ -273,7 +274,7 @@ def test_delay_augmentation_respects_issue_age_storm_and_six_hour_minimum():
     """Select only measured reissues of fitting storms that precede verification."""
     import pandas as pd
 
-    from aifs_tcint.fields.spatial_delays import delayed_pairs
+    from aifs_tcint.fields.spatial.delays import delayed_pairs
 
     stamps = pd.date_range("2021-09-08", periods=6, freq="3h", tz="UTC")
     issues = pd.DataFrame(
@@ -304,7 +305,7 @@ def test_delay_augmentation_respects_issue_age_storm_and_six_hour_minimum():
 
 def test_flow_shifts_a_compact_feature_on_the_original_grid():
     """Move the circulation east without wrapping the western boundary."""
-    from aifs_tcint.fields.spatial_model import FlowFilter
+    from aifs_tcint.fields.spatial.model import FlowFilter
 
     model = FlowFilter(325, 116, width=8, depth=1, dropout=0.0).eval()
     planes = torch.zeros(1, 325, 32, 32)
@@ -319,3 +320,20 @@ def test_flow_shifts_a_compact_feature_on_the_original_grid():
     expected = torch.zeros_like(delta)
     expected[0, 0, 15, 15:17] = torch.tensor([-1.5, 1.5])
     torch.testing.assert_close(delta, expected, atol=5e-6, rtol=0)
+
+
+def test_cloud_change_requires_both_images_and_cancels_weighted_constant():
+    """Treat sensor dropout as missing and preserve changes on common pixels."""
+    latest = torch.full((2, 8, 3, 3), 0.75)
+    prior = torch.full_like(latest, 0.5)
+    latest[:, :7] *= 3
+    prior[0, :7] *= 2
+    prior[1, :7] *= 3
+    latest[:, :, 0, 1] = 0
+    prior[:, :, 0, 0] = 0
+    change = cloud_change(latest, prior)
+    assert change.shape == latest.shape
+    assert change[0, :7, 1:, :].eq(0.75).all()
+    assert change[:, 7, 1:, :].eq(0.375).all()
+    assert not change[:, :, 0, :2].any()
+    assert not change[1, :7].any()

@@ -15,22 +15,22 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..paths import confine
+from ...paths import confine
+from ..field_archive import PERIODS, ROOT, digest
+from ..field_verify import verify
 from . import (
-    spatial_archive,
-    spatial_data,
-    spatial_fixes,
-    spatial_history,
-    spatial_observations,
-    spatial_wide,
+    archive,
+    data,
+    fixes,
+    history,
+    observations,
+    wide,
 )
-from .field_archive import PERIODS, ROOT, digest
-from .field_verify import verify
-from .spatial_archive import SPATIAL
-from .spatial_replay import freeze, replay
-from .spatial_risk import RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
-from .spatial_scores import summarize
-from .spatial_training import train
+from .archive import SPATIAL
+from .replay import freeze, replay
+from .risk import RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
+from .scores import summarize
+from .training import train
 
 RECIPE = Path("configs/spatial_adapter.json")
 RUN = SPATIAL / "replay" / "paired"
@@ -58,6 +58,7 @@ def training_options(pair: dict, arm: str) -> dict:
         options[key] = architecture[key]
     for key in IMAGES:
         options[key] = bool(pair.get(key)) and arm == "observed"
+    options["evolution"] = bool(pair.get("evolution")) and arm == "observed"
     return dict(options, name=pair[arm]["name"], mode=arm)
 
 
@@ -69,7 +70,7 @@ def _images(pairs, workers, download):
             continue
         path = confine(SPATIAL / "development" / "observed" / basename)
         if download and not path.is_file():
-            from .spatial_abi import prepare
+            from .abi import prepare
 
             prepare(workers, prior=key == "prior_abi")
         if not path.is_file() or expected != {digest(path)}:
@@ -123,13 +124,13 @@ def run(stage: str, device: str, workers: int) -> None:
     folder = confine(RUN)
     if stage == "prepare":
         for period in PERIODS:
-            spatial_archive.extract(period, workers)
-            spatial_observations.prepare(period, workers)
-            spatial_fixes.prepare(period)
+            archive.extract(period, workers)
+            observations.prepare(period, workers)
+            fixes.prepare(period)
         for period in PERIODS:
-            spatial_data.aligned_history(period, device)
-            spatial_history.prepare(period, device)
-        spatial_wide.prepare(device)
+            data.aligned_history(period, device)
+            history.prepare(period, device)
+        wide.prepare(device)
     elif stage == "images":
         _images(pairs, workers, True)
     elif stage == "train":

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .spatial_rotation import WINDS
+from .rotation import WINDS
 
 ANCHOR = np.array([1.0, 0.0, 0.0, 0.0, 0.0])
 

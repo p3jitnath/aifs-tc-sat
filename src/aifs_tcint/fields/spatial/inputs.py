@@ -7,11 +7,11 @@ import pandas as pd
 import torch
 from torch.nn import functional as F
 
-from ..baseline.baseline_dataset import BASELINE_FEATURE_NAMES
-from ..paths import confine
-from .field_archive import ROOT, inventory
-from .field_data import OUTPUTS
-from .spatial_archive import SPATIAL
+from ...baseline.baseline_dataset import BASELINE_FEATURE_NAMES
+from ...paths import confine
+from ..field_archive import ROOT, inventory
+from ..field_data import OUTPUTS
+from .archive import SPATIAL
 
 
 def storm_weights(storm: pd.Series, counts: np.ndarray) -> np.ndarray:

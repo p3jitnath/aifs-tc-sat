@@ -5,10 +5,10 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .spatial_inputs import ForecastTiles
-from .spatial_model import local_operators
-from .spatial_rotation import Rotation
-from .spatial_updates import Observations
+from .inputs import ForecastTiles
+from .model import local_operators
+from .rotation import Rotation
+from .updates import Observations
 
 
 class IssuedForecasts:
@@ -32,6 +32,8 @@ class IssuedForecasts:
         Pair the extra GOES scenes with eligible earlier observations.
     delays : bool, optional
         Link later observation snapshots to eligible earlier training forecasts.
+    evolution : bool, optional
+        Use changes in cloud structure on overlapping pairs of images.
     """
 
     def __init__(
@@ -44,11 +46,14 @@ class IssuedForecasts:
         supplement: bool = False,
         prior_abi: bool = False,
         delays: bool = False,
+        evolution: bool = False,
     ):
         """Cache the input images and forecast-to-query index for a single experiment."""
         self.tiles = tiles
         self.observations = (
-            Observations(period, tiles, supplement, prior_abi, delays) if observed else None
+            Observations(period, tiles, supplement, prior_abi, delays, evolution)
+            if observed
+            else None
         )
         self.inputs = tiles.features(families)
         self.context = tiles.context

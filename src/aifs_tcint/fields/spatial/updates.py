@@ -7,9 +7,9 @@ import pandas as pd
 import torch
 from torch.nn import functional as F
 
-from .spatial_delays import delayed_pairs
-from .spatial_inputs import ForecastTiles
-from .spatial_observations import SENSORS, SIZE, episode_inputs
+from .delays import delayed_pairs
+from .inputs import ForecastTiles
+from .observations import SENSORS, SIZE, episode_inputs
 
 
 def difference(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -208,6 +208,26 @@ def training_images(archive, records, requests, locations):
     return index, times[0], centers, images
 
 
+def cloud_change(current: torch.Tensor, previous: torch.Tensor) -> torch.Tensor:
+    """Encode infrared changes only where both frames contain a measurement.
+
+    Parameters
+    ----------
+    current, previous : torch.Tensor
+        Co-moving infrared images, each with seven feature planes and a coverage
+        plane. All eight already carry the age-dependent reliability weight.
+
+    Returns
+    -------
+    torch.Tensor
+        Doubled latest-minus-earlier contrast on the joint footprint and the
+        shared support. Both terms carry the product of the two reliability weights.
+    """
+    mask = current[:, 7:8] * previous[:, 7:8]
+    delta = current[:, :7] * previous[:, 7:8] - previous[:, :7] * current[:, 7:8]
+    return torch.cat((2 * delta, mask), dim=1)
+
+
 class Observations:
     """Cache issue-specific images and fix features separately from spatial targets.
 
@@ -223,6 +243,8 @@ class Observations:
         Include a second NOAA frame at least 45 minutes before each latest scene.
     delays : bool, optional
         Expose training-only revisions from later same-storm observations.
+    evolution : bool, optional
+        Represent the previous cloud map by its change to the current map.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
@@ -236,6 +258,7 @@ class Observations:
         supplement: bool = False,
         prior_abi: bool = False,
         delays: bool = False,
+        evolution: bool = False,
     ):
         """Join observations by snapshot identity and resample in storm coordinates."""
         if prior_abi and not supplement:
@@ -341,6 +364,8 @@ class Observations:
             desc[ids, 1] = 1
             planes.append(bank)
             descriptions.extend([desc, bank.mean((2, 3), dtype=torch.float32)])
+        if evolution:
+            planes[1] = cloud_change(planes[0], planes[1])
         self.satellite = torch.cat(planes, dim=1).contiguous(memory_format=torch.channels_last)
         self.summary = torch.cat(descriptions, dim=1)
 

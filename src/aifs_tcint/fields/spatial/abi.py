@@ -18,9 +18,9 @@ import numpy as np
 import pandas as pd
 import urllib3
 
-from ..paths import confine
-from .field_archive import ROOT
-from .spatial_archive import SPATIAL
+from ...paths import confine
+from ..field_archive import ROOT
+from .archive import SPATIAL
 
 HTTP = urllib3.PoolManager(timeout=urllib3.Timeout(connect=6, read=15), retries=2)
 FOLDER = SPATIAL / "development" / "observed"

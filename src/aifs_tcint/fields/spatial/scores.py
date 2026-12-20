@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .field_data import OUTPUTS
+from ..field_data import OUTPUTS
 
 ARMS = ("raw", "control", "corrected")
 ROOT_METRICS = ("wind_ms", "pressure_hpa")

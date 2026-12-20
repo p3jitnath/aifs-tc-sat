@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 import torch
 
-from aifs_tcint.fields.spatial_history import prior_pairs
-from aifs_tcint.fields.spatial_model import LocalFilter, local_operators
-from aifs_tcint.fields.spatial_rotation import Rotation
+from aifs_tcint.fields.spatial.history import prior_pairs
+from aifs_tcint.fields.spatial.model import LocalFilter, local_operators
+from aifs_tcint.fields.spatial.rotation import Rotation
 
 
 def _orientation():
@@ -92,7 +92,7 @@ def test_local_filter_identity_and_trainable_layers():
 
 def test_ring_moments_are_equivariant_to_rotation_about_the_center():
     """Rotate the angular field and validate the mean and first harmonic readout."""
-    from aifs_tcint.fields.spatial_model import RingFilter
+    from aifs_tcint.fields.spatial.model import RingFilter
 
     model = RingFilter(325, 3, width=8, depth=1, dropout=0.0).eval()
     axis = torch.arange(32) - 15.5

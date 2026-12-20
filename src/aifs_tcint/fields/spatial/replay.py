@@ -11,16 +11,16 @@ import numpy as np
 import pandas as pd
 import torch
 
-from ..paths import confine
-from .field_archive import ROOT, digest
-from .field_data import OUTPUTS
-from .field_replay import _netcdf, masked_errors
-from .spatial_archive import SPATIAL
-from .spatial_batches import IssuedForecasts
-from .spatial_calibration import basis, calibrate, moments
-from .spatial_inputs import ForecastTiles, Verification
-from .spatial_model import ARCHITECTURES
-from .spatial_scores import summarize
+from ...paths import confine
+from ..field_archive import ROOT, digest
+from ..field_data import OUTPUTS
+from ..field_replay import _netcdf, masked_errors
+from .archive import SPATIAL
+from .batches import IssuedForecasts
+from .calibration import basis, calibrate, moments
+from .inputs import ForecastTiles, Verification
+from .model import ARCHITECTURES
+from .scores import summarize
 
 
 def core_mask(centers: np.ndarray, device: str, radius: float = 150.0) -> torch.Tensor:
@@ -101,9 +101,11 @@ def matched_config(control: dict, observed: dict) -> dict:
         control["mode"] != "control"
         or observed["mode"] != "observed"
         or control.get("supplement")
+        or control.get("prior_abi")
+        or control.get("evolution")
     ):
         raise ValueError("Expected an unobserved control and an observed reissue")
-    skip = {"name", "mode", "supplement", "prior_abi"}
+    skip = {"name", "mode", "supplement", "prior_abi", "evolution"}
     left, right = (
         {k: v for k, v in config.items() if k not in skip} for config in (control, observed)
     )
@@ -160,6 +162,7 @@ class PairedEnsemble:
             record["training"] = matched_config(configs["control"], configs["observed"])
             record["supplement"] = configs["observed"].get("supplement")
             record["prior_abi"] = configs["observed"].get("prior_abi")
+            record["evolution"] = configs["observed"].get("evolution", False)
             self.audit.append(record)
         if not self.audit:
             raise ValueError("No models specified")
@@ -167,7 +170,12 @@ class PairedEnsemble:
             if len({r[arm]["name"] for r in self.audit}) != len(self.audit):
                 raise ValueError("Duplicate ensemble member")
         tiles = ForecastTiles(period, device, stats)
-        self.bank = IssuedForecasts(tiles, period, families, True, observed=True)
+        evolution = self.audit[0]["evolution"]
+        if any(r["evolution"] != evolution for r in self.audit):
+            raise ValueError("Cannot mix different representations of earlier imagery")
+        self.bank = IssuedForecasts(
+            tiles, period, families, True, observed=True, evolution=evolution
+        )
         self.tiles = tiles
         role = "calibration" if period == "development" else "test"
         self.frame = tiles.queries[tiles.queries.storm_temporal_role.eq(role)]

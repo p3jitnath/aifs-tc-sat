@@ -13,10 +13,10 @@ import netCDF4 as nc
 import numpy as np
 import pandas as pd
 
-from ..observations.satellite_crops import _array, _variable
-from ..paths import confine
-from .field_archive import PERIODS, ROOT, digest
-from .spatial_archive import SPATIAL
+from ...observations.satellite_crops import _array, _variable
+from ...paths import confine
+from ..field_archive import PERIODS, ROOT, digest
+from .archive import SPATIAL
 
 EPISODES = {
     "development": "2016-2023-acquisition-v1",

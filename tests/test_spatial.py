@@ -6,10 +6,10 @@ import pytest
 import torch
 
 from aifs_tcint.fields.field_archive import stencil
-from aifs_tcint.fields.spatial_archive import neighborhood
-from aifs_tcint.fields.spatial_data import interpolate, previous_cycle
-from aifs_tcint.fields.spatial_inputs import ForecastTiles, solar_context, storm_weights
-from aifs_tcint.fields.spatial_model import LocalFilter
+from aifs_tcint.fields.spatial.archive import neighborhood
+from aifs_tcint.fields.spatial.data import interpolate, previous_cycle
+from aifs_tcint.fields.spatial.inputs import ForecastTiles, solar_context, storm_weights
+from aifs_tcint.fields.spatial.model import LocalFilter
 
 
 def test_tile_matches_native_bilinear_interpolation_at_longitude_seam():

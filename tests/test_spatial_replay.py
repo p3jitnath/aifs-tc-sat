@@ -9,9 +9,9 @@ from aifs_tcint import paths
 from aifs_tcint.fields import field_verify
 from aifs_tcint.fields.field_data import OUTPUTS
 from aifs_tcint.fields.field_replay import _netcdf
-from aifs_tcint.fields.spatial_calibration import basis, calibrate, moments
-from aifs_tcint.fields.spatial_replay import core_mask, matched_config, physical_grid
-from aifs_tcint.fields.spatial_scores import paired_reductions, summarize
+from aifs_tcint.fields.spatial.calibration import basis, calibrate, moments
+from aifs_tcint.fields.spatial.replay import core_mask, matched_config, physical_grid
+from aifs_tcint.fields.spatial.scores import paired_reductions, summarize
 
 
 def test_matching_excludes_different_seeds_or_architectures():
@@ -19,6 +19,9 @@ def test_matching_excludes_different_seeds_or_architectures():
     control = {"mode": "control", "name": "a", "seed": 5, "width": 32}
     sensor = {**control, "mode": "observed", "name": "b", "supplement": "archive"}
     assert matched_config(control, sensor) == {"seed": 5, "width": 32}
+    assert matched_config(control, sensor | {"evolution": True}) == {"seed": 5, "width": 32}
+    with pytest.raises(ValueError, match="control"):
+        matched_config(control | {"evolution": True}, sensor)
     with pytest.raises(ValueError, match="Unmatched"):
         matched_config(control, sensor | {"seed": 7})
     with pytest.raises(ValueError, match="Unmatched"):
@@ -163,7 +166,7 @@ def test_exported_maps_reproduce_full_and_core_errors(tmp_path, monkeypatch):
 
 def test_refit_preserves_pairs_and_excludes_images_from_control():
     """Verify the replay recipe permits new weights only under the original settings."""
-    from aifs_tcint.fields.spatial import _check_schedule, training_options
+    from aifs_tcint.fields.spatial.__main__ import _check_schedule, training_options
 
     pair = dict(
         control=dict(name="ctrl", epoch=5, sha256="weights"),
@@ -191,7 +194,7 @@ def test_refit_preserves_pairs_and_excludes_images_from_control():
 
 def test_fresh_observations_must_revise_the_same_forecast():
     """Exclude elapsed time alone, disappeared scenes and unchanged issue identities."""
-    from aifs_tcint.fields.spatial_scores import _revision_pairs
+    from aifs_tcint.fields.spatial.scores import _revision_pairs
 
     frame = pd.DataFrame(
         dict(

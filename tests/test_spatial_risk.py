@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import torch
 
-from aifs_tcint.fields.spatial_risk import _loss, _normalize, cloud_profile, risk_scores
+from aifs_tcint.fields.spatial.risk import _loss, _normalize, cloud_profile, risk_scores
 
 
 def test_cloud_profiles_exclude_missing_pixels_and_retain_asymmetry():

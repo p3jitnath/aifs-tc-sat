@@ -11,8 +11,8 @@ import netCDF4 as nc
 import numpy as np
 import pandas as pd
 
-from ..paths import confine
-from .field_archive import CHANNELS, PERIODS, digest, inventory
+from ...paths import confine
+from ..field_archive import CHANNELS, PERIODS, digest, inventory
 
 SPATIAL = Path("outputs/field-v2")
 SURFACE = ("sp", "stl1", "swvl2")
