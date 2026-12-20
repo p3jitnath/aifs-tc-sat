@@ -53,9 +53,11 @@ class FieldAdapter(nn.Module):
         Size of the normalized causal context, including missingness flags.
     transport : bool
         Permit learned translation before adding spatial residuals.
+    ordered : bool, optional
+        Return six extra spacings for the wind-change distribution.
     """
 
-    def __init__(self, features: int, transport: bool = True):
+    def __init__(self, features: int, transport: bool = True, ordered: bool = False):
         """Initialize the correction layers at the identity forecast."""
         super().__init__()
         self.transport = transport
@@ -91,7 +93,9 @@ class FieldAdapter(nn.Module):
         self.update = nn.Sequential(
             _conv(32, 32), _conv(32, 32), nn.Conv2d(32, len(OUTPUTS), 1)
         )
-        self.readout = nn.Sequential(nn.Linear(100, 64), nn.SiLU(), nn.Linear(64, 4))
+        self.readout = nn.Sequential(
+            nn.Linear(100, 64), nn.SiLU(), nn.Linear(64, 10 if ordered else 4)
+        )
         for layer in (self.shift, self.update[-1], self.readout[-1]):
             nn.init.zeros_(layer.weight)
             nn.init.zeros_(layer.bias)

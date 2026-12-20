@@ -1,10 +1,13 @@
 """Checks of physical increments, differentiable transport and RI diagnostics."""
 
 import numpy as np
+import pytest
 import torch
 
 from aifs_tcint.field_model import FieldAdapter, translate
-from aifs_tcint.field_training import diagnostics, normalize
+from aifs_tcint.field_path import structure
+from aifs_tcint.field_replay import masked_errors
+from aifs_tcint.field_training import diagnostics, normalize, ordered_logits
 
 
 def test_translation_uses_east_north_order():
@@ -45,3 +48,25 @@ def test_ri_inverse_and_missing_inputs():
     stats = dict(columns=[0, 1], mean=torch.ones(2), std=torch.ones(2))
     x = normalize(torch.tensor([[1.0, float("nan")]]), stats)
     torch.testing.assert_close(x, torch.tensor([[0.0, 0.0, 0.0, 1.0]]))
+
+
+def test_thresholds_are_ordered_and_centered():
+    """Increasing the gain threshold must decrease the probability."""
+    head = torch.randn(10, 10)
+    values = ordered_logits(head)
+    assert (values.diff(dim=1) < 0).all()
+    torch.testing.assert_close(values[:, 4], head[:, 2])
+
+
+def test_trajectory_and_analysis_are_separate():
+    """A uniform motion field has no shear or pressure contrast."""
+    raw = torch.ones(2, 29, 32, 32)
+    summaries = structure(raw)
+    assert summaries.shape == (2, 64)
+    assert summaries[0, 2] == 0
+    assert summaries[0, 32] == 0
+    verify = torch.zeros(2, 1, 32, 32, dtype=torch.bool)
+    verify[0, 0, 5, 5] = True
+    errors = masked_errors(raw, raw * 3, verify)
+    assert errors[0, 0].item() == pytest.approx(4.0)
+    assert torch.isnan(errors[1]).all()

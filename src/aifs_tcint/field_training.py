@@ -43,6 +43,30 @@ class Fields:
                     arr = torch.as_tensor(source[key], device=device)
                     setattr(self, key, arr.float() if arr.is_floating_point() else arr)
 
+    def add_trajectory(self, period: str) -> None:
+        """Append environmental summaries known at forecast initialization.
+
+        Parameters
+        ----------
+        period : str
+            Partition whose forecast trajectories match the field bank.
+        """
+        series = torch.as_tensor(
+            np.load(confine(ROOT / period / "trajectory.npy")), device=self.device
+        )
+        if len(series) != len(self.initial) or self.context.shape[1] != 327:
+            raise ValueError("Trajectory inventory or feature schema mismatch")
+        path = torch.cat(
+            [
+                series[:, 0],
+                series.mean(1),
+                series[:, -1] - series[:, 0],
+                series[:, -1] - series[:, 2],
+            ],
+            1,
+        )
+        self.context = torch.cat([self.context, path[self.initial_index[self.sample]]], dim=1)
+
     def inputs(self, rows, features):
         """Select only forecast, initialization and context tensors.
 
@@ -83,7 +107,9 @@ def normalize(values, stats):
 
 
 @torch.no_grad()
-def initialize(bank: Fields, train: torch.Tensor, transport: bool, satellite: bool):
+def initialize(
+    bank: Fields, train: torch.Tensor, transport: bool, satellite: bool, ordered: bool = False
+):
     """Estimate normalization and error scales from fitting forecasts.
 
     Parameters
@@ -94,6 +120,8 @@ def initialize(bank: Fields, train: torch.Tensor, transport: bool, satellite: bo
         Fitting rows with no calibration or test queries.
     transport, satellite : bool
         Enable advection and the satellite summaries, respectively.
+    ordered : bool, optional
+        Supervise ordered thresholds for the 24-hour increment.
 
     Returns
     -------
@@ -108,7 +136,7 @@ def initialize(bank: Fields, train: torch.Tensor, transport: bool, satellite: bo
     std = torch.nanmean((values - mean).square(), dim=0).sqrt().nan_to_num().clamp_min(1e-5)
     stats = {"columns": columns, "mean": mean, "std": std}
     context = normalize(bank.context, stats)
-    model = FieldAdapter(context.shape[1], transport).to(
+    model = FieldAdapter(context.shape[1], transport, ordered).to(
         bank.device, memory_format=torch.channels_last
     )
     ids = bank.sample[train].unique()
@@ -123,7 +151,27 @@ def initialize(bank: Fields, train: torch.Tensor, transport: bool, satellite: bo
     return model, stats, context
 
 
-def loss_terms(bank, rows, outputs, model, ri_weight):
+def ordered_logits(head: torch.Tensor) -> torch.Tensor:
+    """Build decreasing exceedance logits around the 30 kt event.
+
+    Parameters
+    ----------
+    head : torch.Tensor
+        Predicted residuals, RI logit, increment and six unconstrained gaps.
+
+    Returns
+    -------
+    torch.Tensor
+        Exceedance logits for thresholds from -10 through 50 kt every 10 kt.
+    """
+    gaps = F.softplus(head[:, 4:])
+    anchor = head[:, 2:3]
+    below = anchor + gaps[:, :4].cumsum(1).flip(1)
+    above = anchor - gaps[:, 4:].cumsum(1)
+    return torch.cat([below, anchor, above], 1)
+
+
+def loss_terms(bank, rows, outputs, model, ri_weight, intensity_weight=1.5):
     """Compute masked spatial and scalar objectives for one training batch.
 
     Parameters
@@ -138,6 +186,8 @@ def loss_terms(bank, rows, outputs, model, ri_weight):
         Network holding the training-only error scales.
     ri_weight : float
         Relative cost assigned to RI-positive labels during training.
+    intensity_weight : float, optional
+        Weight on wind and pressure errors for RI-positive cases.
 
     Returns
     -------
@@ -163,10 +213,24 @@ def loss_terms(bank, rows, outputs, model, ri_weight):
     bce = F.binary_cross_entropy_with_logits(head[:, 2], label, reduction="none")
     weight = present * (1 + (ri_weight - 1) * label)
     ri = (bce * weight).sum() / weight.sum().clamp_min(1)
+    if head.shape[1] > 4:
+        thresholds = torch.arange(-10, 51, 10, device=head.device)
+        exceeds = (bank.delta[rows, None] >= thresholds).float()
+        ordinal = F.binary_cross_entropy_with_logits(
+            ordered_logits(head), exceeds, reduction="none"
+        )
+        multiplier = present[:, None] * (1 + (ri_weight - 1) * exceeds)
+        ri = 0.5 * ri + 0.5 * (ordinal * multiplier).sum() / multiplier.sum().clamp_min(1)
     delta = F.smooth_l1_loss(head[:, 3], bank.delta[rows].nan_to_num() / 25, reduction="none")
     change = (delta * present).sum() / present.sum().clamp_min(1)
     return torch.stack(
-        (field, alignment, (intensity.mean(1) * (1 + 0.5 * label)).mean(), ri, change)
+        (
+            field,
+            alignment,
+            (intensity.mean(1) * (1 + (intensity_weight - 1) * label)).mean(),
+            ri,
+            change,
+        )
     )
 
 
@@ -238,6 +302,9 @@ def train(
     transport: bool,
     satellite: bool,
     device: str,
+    trajectory: bool = False,
+    ordered: bool = False,
+    intensity_weight: float = 1.5,
 ) -> None:
     """Fit the adaptor and save the minimum validation-loss checkpoint.
 
@@ -255,11 +322,17 @@ def train(
         Enable translation and satellite observations, respectively.
     device : str
         PyTorch device for training.
+    trajectory, ordered : bool, optional
+        Use five-step predictors and ordered wind-change supervision.
+    intensity_weight : float, optional
+        Extra emphasis on intensity during positive events.
     """
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
     rng = np.random.default_rng(seed)
     bank = Fields("development", device)
+    if trajectory:
+        bank.add_trajectory("development")
     roles = bank.frame.storm_temporal_role
     if (
         set(roles) != {"fit", "calibration"}
@@ -280,6 +353,7 @@ def train(
         torch.as_tensor(fit.index.to_numpy(copy=True), device=device),
         transport,
         satellite,
+        ordered,
     )
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=0.002, weight_decay=0.015, fused=device.startswith("cuda")
@@ -288,7 +362,14 @@ def train(
     out = confine(ROOT / "models" / name)
     out.mkdir(parents=True, exist_ok=False)
     config = dict(
-        seed=seed, epochs=epochs, ri_weight=ri_weight, transport=transport, satellite=satellite
+        seed=seed,
+        epochs=epochs,
+        ri_weight=ri_weight,
+        transport=transport,
+        satellite=satellite,
+        trajectory=trajectory,
+        ordered=ordered,
+        intensity_weight=intensity_weight,
     )
     print(name, config, len(fit), len(valid), flush=True)
     best, history = float("inf"), []
@@ -303,7 +384,7 @@ def train(
                 "cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda")
             ):
                 output = model(*bank.inputs(batch, context))
-            terms = loss_terms(bank, batch, output, model, ri_weight)
+            terms = loss_terms(bank, batch, output, model, ri_weight, intensity_weight)
             loss = torch.dot(terms, weights)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0, error_if_nonfinite=True)
@@ -344,6 +425,9 @@ if __name__ == "__main__":
     parser.add_argument("--no-transport", action="store_true")
     parser.add_argument("--no-satellite", action="store_true")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--ordered", action="store_true")
+    parser.add_argument("--intensity-weight", type=float, default=1.5)
     args = parser.parse_args()
     train(
         args.name,
@@ -353,4 +437,7 @@ if __name__ == "__main__":
         not args.no_transport,
         not args.no_satellite,
         args.device,
+        args.trajectory,
+        args.ordered,
+        args.intensity_weight,
     )
