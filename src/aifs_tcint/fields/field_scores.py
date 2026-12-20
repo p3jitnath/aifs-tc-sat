@@ -230,9 +230,15 @@ def compare(left, right, roots=()):
     return records
 
 
-def evaluate() -> None:
-    """Score the predeclared test systems and publish matched storm tables."""
-    config = json.loads(confine(RECIPE, must_exist=True).read_text())
+def evaluate(recipe: Path = RECIPE) -> None:
+    """Score the predeclared test systems and publish matched storm tables.
+
+    Parameters
+    ----------
+    recipe : pathlib.Path, optional
+        Model identities and fixed ensemble rules recorded before testing.
+    """
+    config = json.loads(confine(recipe, must_exist=True).read_text())
     frame = forecasts(config)
     root = confine(ROOT / "replay/test/maps", must_exist=True)
     with np.load(root / "field_errors.npz") as obj:

@@ -4,7 +4,7 @@
 
 AIFS-TCSAT updates tropical cyclone forecasts as new observations arrive. Each revision uses only operational fixes and satellite observations available by its issue time. Earlier forecasts stay unchanged, so the systems can be compared at the same lead and verification time.
 
-The multiyear experiments fit models on 2016–2022 cyclones, calibrate them on 2023 and evaluate them on 2024–2025. The inputs include AIFS forecasts, operational storm reports and geostationary, microwave and radar imagery.
+The field adaptor revises 28 variables on a 32 × 32 grid around each cyclone. It also estimates intensity and the probability of rapid intensification. The multiyear experiment used 2016–2022 for training, 2023 for calibration and 2024–2025 for testing.
 
 ## Setup
 
@@ -20,7 +20,9 @@ Tests that require the local forecast or observation archives skip when those fi
 
 ## Reproduction
 
-The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) contains the 2023 experiment, including the storm assignments, audited scores and scripts for both figures. It runs without downloading the original forecast archive. The multiyear pipeline on `main` requires the local datasets and model checkpoints.
+The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) contains the 2023 experiment, including the storm assignments, audited scores and scripts for both figures. The scores and figures can be regenerated without the original forecast archive.
+
+For the multiyear experiment, run `uv run python -m aifs_tcint.fields --help` for required inputs and stages. The pipeline uses local archives and writes corrected NetCDF maps and [scores](reports/field-scores.json) to `outputs/field-v1/`.
 
 ## Citation
 

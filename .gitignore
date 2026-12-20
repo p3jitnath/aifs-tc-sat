@@ -49,3 +49,6 @@ coverage.xml
 /paper/
 /paper-ext/
 .texmf/
+
+# Keep reports and manuscripts local.
+*.[pP][dD][fF]
