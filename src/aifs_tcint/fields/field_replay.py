@@ -149,7 +149,9 @@ def _netcdf(path, frame, centers):
         var.units = units
         var[:] = centers[:, index, None] + 0.25 * (np.arange(32) - 15.5)
     for channel, unit in zip(OUTPUTS, UNITS, strict=True):
-        var = ds.createVariable(channel, "f4", ("query", "y", "x"), chunksizes=(64, 32, 32))
+        var = ds.createVariable(
+            channel, "f4", ("query", "y", "x"), chunksizes=(min(64, len(frame)), 32, 32)
+        )
         var.units = unit
         var.coordinates = "latitude longitude"
     return ds

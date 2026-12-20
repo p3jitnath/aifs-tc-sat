@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from pathlib import Path
 
 import netCDF4 as nc
 import numpy as np
@@ -13,13 +14,24 @@ from .field_archive import ROOT, digest
 from .field_data import OUTPUTS
 
 
-def verify(device: str) -> dict:
+def _disk(centers: np.ndarray) -> np.ndarray:
+    """Locate the 150 km disk independently via the spherical law of cosines."""
+    offset = np.deg2rad(0.25 * (np.arange(32) - 15.5))
+    origin = np.deg2rad(centers[:, 1])[:, None, None]
+    lat = origin + offset[None, :, None]
+    cosine = np.sin(origin) * np.sin(lat) + np.cos(origin) * np.cos(lat) * np.cos(offset)
+    return (cosine >= np.cos(150 / 6371.0088))[:, None]
+
+
+def verify(device: str, spatial: Path | None = None) -> dict:
     """Read every delivered NetCDF cell and recompute spatial error statistics.
 
     Parameters
     ----------
     device : str
         Torch device for independent double-precision verification.
+    spatial : pathlib.Path, optional
+        Test export of the paired spatial experiment. Also check the cyclone core.
 
     Returns
     -------
@@ -31,12 +43,18 @@ def verify(device: str) -> dict:
     AssertionError
         If grid locations, reissue keys or scores differ from the saved replay.
     """
-    directory = confine(ROOT / "replay/test/maps", must_exist=True)
+    directory = confine(spatial or ROOT / "replay/test/maps", must_exist=True)
     data = confine(ROOT / "test", must_exist=True)
-    scores = confine(ROOT / "scores", must_exist=True)
+    if spatial is None:
+        scores = confine(ROOT / "scores", must_exist=True)
+        queries = scores / "forecasts.csv"
+    else:
+        scores = directory
+        queries = data / "queries.csv"
     path = directory / "fields.nc"
-    frame = pd.read_csv(scores / "forecasts.csv")
+    frame = pd.read_csv(queries)
     differences = []
+    core = []
     spread = []
     truth = torch.as_tensor(np.load(data / "analysis.npy"), device=device)
     raw = torch.as_tensor(np.load(data / "forecast.npy"), device=device)
@@ -63,28 +81,56 @@ def verify(device: str) -> dict:
             if (grids[:, [4, 9, 14, 19, 26]] < 0).any() or (grids[:, 25] > grids[:, 24]).any():
                 raise ValueError("Invalid moisture in exported fields")
             residual = (grids.double() - truth[ids]).masked_fill(~mask[ids], float("nan"))
-            differences.append(residual.square().nanmean((2, 3)).cpu().numpy())
+            error = residual.square()
+            differences.append(error.nanmean((2, 3)).cpu().numpy())
+            if spatial is not None:
+                area = torch.as_tensor(_disk(centers[section]), device=device)
+                inner = error.masked_fill(~area, float("nan"))
+                core.append(inner.nanmean((2, 3)).cpu().numpy())
             spread.append((grids - raw[ids, : len(OUTPUTS)]).std((2, 3)).cpu().numpy())
     with np.load(directory / "field_errors.npz") as stored:
         estimate = np.concatenate(differences)
         expected = stored["corrected"]
         np.testing.assert_allclose(estimate, expected, rtol=2e-5, atol=1e-18, equal_nan=True)
-        np.testing.assert_allclose(np.concatenate(spread), stored["increment_sd"], rtol=1e-5)
+        variation = np.concatenate(spread)
+        np.testing.assert_allclose(variation, stored["increment_sd"], rtol=1e-5)
+        if spatial is not None:
+            np.testing.assert_array_equal(stored["channels"], OUTPUTS)
+            for key in ("sample_id", "snapshot_id"):
+                np.testing.assert_array_equal(stored[key], frame[key].to_numpy())
+            estimated_core = np.concatenate(core)
+            expected_core = stored["core_corrected"]
+            np.testing.assert_allclose(
+                estimated_core, expected_core, rtol=2e-5, atol=1e-18, equal_nan=True
+            )
     record = dict(
         queries=len(frame),
         fields=len(OUTPUTS),
         map_count=len(frame) * len(OUTPUTS),
         netcdf_sha256=digest(path),
-        forecasts_sha256=digest(scores / "forecasts.csv"),
+        forecasts_sha256=digest(queries),
         max_relative_error=float(
             np.nanmax(abs(estimate - expected) / np.maximum(expected, 1e-18))
         ),
     )
-    (scores / "verification.json").write_text(json.dumps(record, indent=2) + "\n")
+    if spatial is not None:
+        record.update(
+            max_core_relative_error=float(
+                np.nanmax(
+                    abs(estimated_core - expected_core) / np.maximum(expected_core, 1e-18)
+                )
+            ),
+            spatially_varying_maps=int((variation > 0).sum()),
+            errors_sha256=digest(directory / "field_errors.npz"),
+        )
+    (scores / "verification.json").write_text(
+        json.dumps(record, indent=2, allow_nan=False) + "\n"
+    )
     return record
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", default="cuda")
-    print(verify(parser.parse_args().device))
+    parser.add_argument("--spatial", type=Path, help="Test directory with fields.nc")
+    print(verify(**vars(parser.parse_args())))

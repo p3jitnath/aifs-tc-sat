@@ -5,9 +5,12 @@ import pandas as pd
 import pytest
 import torch
 
+from aifs_tcint import paths
+from aifs_tcint.fields import field_verify
 from aifs_tcint.fields.field_data import OUTPUTS
+from aifs_tcint.fields.field_replay import _netcdf
 from aifs_tcint.fields.spatial_calibration import basis, calibrate, moments
-from aifs_tcint.fields.spatial_replay import matched_config, physical_grid
+from aifs_tcint.fields.spatial_replay import core_mask, matched_config, physical_grid
 from aifs_tcint.fields.spatial_scores import paired_reductions, summarize
 
 
@@ -110,3 +113,49 @@ def test_summary_uses_common_verification_and_equal_cyclone_weights():
     archive["corrected"][1, 0] = np.nan
     with pytest.raises(ValueError, match="Unpaired"):
         summarize(frame, archive)
+
+
+def test_exported_maps_reproduce_full_and_core_errors(tmp_path, monkeypatch):
+    """Verify all variables independently and reject a changed core score."""
+    monkeypatch.setattr(paths, "WORKSPACE_ROOT", tmp_path)
+    monkeypatch.setattr(field_verify, "ROOT", tmp_path)
+    out = tmp_path / "test"
+    out.mkdir()
+    frame = pd.DataFrame(
+        dict(
+            storm_id=["a", "b"],
+            snapshot_id=["f", "g"],
+            sample_id=["x", "y"],
+            as_of_time=["before", "before"],
+            valid_time=["after", "after"],
+            sample_index=[0, 1],
+        )
+    )
+    frame.to_csv(out / "queries.csv", index=False)
+    centers = np.array([[179.9, 10], [10, 48]])
+    np.savez(out / "predictors.npz", centers=centers)
+    np.savez(out / "verification.npz", mask=np.ones((2, 1, 32, 32), bool))
+    raw = np.zeros((2, 28, 32, 32), np.float32)
+    np.save(out / "analysis.npy", raw)
+    np.save(out / "forecast.npy", raw)
+    disk = core_mask(centers, "cpu").numpy()
+    fields = raw + disk
+    with _netcdf(out / "fields.nc", frame, centers) as archive:
+        for j, var in enumerate(OUTPUTS):
+            archive[var][:] = fields[:, j]
+    saved = dict(
+        channels=OUTPUTS,
+        sample_id=frame.sample_id.to_numpy(dtype=str),
+        snapshot_id=frame.snapshot_id.to_numpy(dtype=str),
+        increment_sd=fields.std((2, 3), ddof=1),
+        corrected=np.square(fields).mean((2, 3)),
+        core_corrected=np.ones((2, 28)),
+    )
+    np.savez(out / "field_errors.npz", **saved)
+    record = field_verify.verify("cpu", out)
+    assert record["spatially_varying_maps"] == 56
+    assert record["max_core_relative_error"] == 0
+    saved["core_corrected"][0, 0] = 0
+    np.savez(out / "field_errors.npz", **saved)
+    with pytest.raises(AssertionError):
+        field_verify.verify("cpu", out)
