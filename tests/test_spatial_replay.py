@@ -216,3 +216,32 @@ def test_fresh_observations_must_revise_the_same_forecast():
     frame.loc[5, "valid_time"] = 4
     with pytest.raises(ValueError, match="validity"):
         _revision_pairs(frame, records)
+
+
+def test_coverage_counts_distinct_maps_repeated_issues_and_missing_storms():
+    """Keep unmatched storms in the issuance count and prevent temporal overlap."""
+    from aifs_tcint.fields.spatial.scores import coverage
+
+    queries = pd.DataFrame(
+        dict(
+            storm_id=["a", "a", "a", "b"],
+            task_id=["x", "x", "y", "z"],
+            sample_index=[0, 0, 1, 2],
+            sample_id=["first", "first", "second", "third"],
+            storm_temporal_role=["fit"] * 4,
+        )
+    )
+    mask = np.zeros((3, 1, 2, 2), dtype=bool)
+    mask[0, 0, 0, 1] = True
+    assert coverage(queries, mask)["fit"] == dict(
+        issued_storms=2,
+        issued_queries=4,
+        cycles=3,
+        storms=1,
+        queries=2,
+        forecasts=1,
+        unmatched_storms=["b"],
+    )
+    queries.loc[0, "storm_temporal_role"] = "test"
+    with pytest.raises(ValueError, match="multiple temporal"):
+        coverage(queries, mask)

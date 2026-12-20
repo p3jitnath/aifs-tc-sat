@@ -145,6 +145,39 @@ def _revision_scores(frame, arrays, records):
     return report
 
 
+def coverage(queries: pd.DataFrame, mask: np.ndarray) -> dict:
+    """Count cyclones, reissues and distinct matched grids for each temporal split.
+
+    Parameters
+    ----------
+    queries : pandas.DataFrame
+        Reissue keys, original forecast indices and temporal roles.
+    mask : numpy.ndarray
+        Available verification cells for each distinct forecast.
+
+    Returns
+    -------
+    dict
+        Coverage before and after requiring at least one valid analysis cell.
+    """
+    if queries.groupby("storm_id").storm_temporal_role.nunique().max() != 1:
+        raise ValueError("A cyclone spans multiple temporal splits")
+    available = mask.reshape(len(mask), -1).any(axis=1)
+    result = {}
+    for role, group in queries.groupby("storm_temporal_role"):
+        matched = group[available[group.sample_index]]
+        result[role] = dict(
+            issued_storms=group.storm_id.nunique(),
+            issued_queries=len(group),
+            cycles=group.task_id.nunique(),
+            storms=matched.storm_id.nunique(),
+            queries=len(matched),
+            forecasts=matched.sample_id.nunique(),
+            unmatched_storms=sorted(set(group.storm_id) - set(matched.storm_id)),
+        )
+    return result
+
+
 def summarize(frame: pd.DataFrame, arrays: dict, records: pd.DataFrame | None = None) -> dict:
     """Score field corrections on the original grid and a fixed cyclone core.
 

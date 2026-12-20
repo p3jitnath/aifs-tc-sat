@@ -29,7 +29,7 @@ from . import (
 from .archive import SPATIAL
 from .replay import freeze, replay
 from .risk import RISK, THRESHOLD, WEIGHT, fit_risk, replay_risk, verify_risk
-from .scores import summarize
+from .scores import coverage, summarize
 from .training import train
 
 RECIPE = Path("configs/spatial_adapter.json")
@@ -107,6 +107,54 @@ def _verify_replay(directory, device):
     print(metadata)
 
 
+def _write_summary(directory):
+    """Bundle verified outputs with their denominators for the public score file."""
+    counts = {}
+    seen = set()
+    for period in PERIODS:
+        source = confine(ROOT / period, must_exist=True)
+        queries = pd.read_csv(source / "queries.csv")
+        if seen.intersection(queries.storm_id):
+            raise ValueError("A test cyclone was used during development")
+        seen.update(queries.storm_id)
+        with np.load(source / "verification.npz") as archive:
+            counts.update(coverage(queries, archive["mask"]))
+    folder = directory / "test"
+    spatial = json.loads((folder / "scores.json").read_text())
+    test = counts["test"]
+    matched = spatial["full_grid"]
+    if (test["issued_queries"], test["issued_storms"]) != (
+        spatial["issued_queries"],
+        spatial["issued_storms"],
+    ) or (test["queries"], test["forecasts"], test["storms"]) != (
+        matched["queries"],
+        matched["forecasts"],
+        matched["all"]["storms"],
+    ):
+        raise ValueError("Spatial scores differ from the original verification coverage")
+    summary = dict(
+        method=dict(
+            split={"fit": "2016–2022", "calibration": "2023", "test": "2024–2025"},
+            reference="Overlapping cells of the zero-lead AIFS analysis at validity",
+            control="Matched AIFS-only model on the original reissue schedule",
+            corrected="AIFS with operational fixes and satellite observations",
+            all="Mean of 28 field MSEs divided by their respective raw training MSEs",
+            surface="Same metric on 10 m wind components and sea-level pressure",
+            physical="Wind vector RMSE in m/s and sea-level pressure RMSE in hPa",
+            weighting="Average over issues within cyclones, then equally over cyclones",
+            uncertainty="95% paired percentile intervals from 10,000 whole-cyclone resamples",
+            ri="At least 30 kt of intensification over the 24 hours from validity",
+        ),
+        coverage=counts,
+        spatial=spatial,
+        verification=json.loads((folder / "verification.json").read_text()),
+        risk=json.loads(confine(RISK / "test/scores.json", must_exist=True).read_text()),
+    )
+    (directory / "spatial-scores.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    )
+
+
 def run(stage: str, device: str, workers: int) -> None:
     """Run a complete stage using the published settings and local archives.
 
@@ -165,6 +213,7 @@ def run(stage: str, device: str, workers: int) -> None:
             replay_risk("test", device, risk)
         _verify_replay(folder, device)
         verify_risk()
+        _write_summary(folder)
 
 
 if __name__ == "__main__":
