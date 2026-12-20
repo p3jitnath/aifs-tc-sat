@@ -37,6 +37,7 @@ def train(
     rotate: bool = False,
     supplement: bool = False,
     prior_abi: bool = False,
+    delay_fraction: float = 0.0,
     core_weight: float = 0.0,
     warmup: int = 0,
 ) -> None:
@@ -75,11 +76,15 @@ def train(
         Use the additional historical ABI imagery during fitting.
     prior_abi : bool, optional
         Include earlier images paired with the supplemental ABI frames.
+    delay_fraction : float, optional
+        Probability of substituting a later eligible observation during training.
     core_weight : float, optional
         Extra training weight around the forecast center. Verification is unchanged.
     warmup : int, optional
         Epochs using randomly shifted views of larger environmental maps.
     """
+    if not 0 <= delay_fraction <= 1 or (delay_fraction and network in ("innovation", "path")):
+        raise ValueError("Delayed sampling requires a static filter and a probability")
     if prior_abi and not supplement:
         raise ValueError("Prior imagery requires supplemental observations")
     if supplement and mode != "observed":
@@ -102,6 +107,7 @@ def train(
         observed=mode != "control",
         supplement=supplement,
         prior_abi=prior_abi,
+        delays=delay_fraction > 0,
     )
     print(
         "input",
@@ -132,6 +138,7 @@ def train(
         architecture=architecture,
         network=network,
         core_weight=core_weight,
+        delay_fraction=delay_fraction,
         warmup=warmup,
         rotate=rotate,
         supplement=digest(tiles.path / "observed" / "abi.npz") if supplement else None,
@@ -162,6 +169,7 @@ def train(
     )
     best = float("inf")
     environment = Environment(bank, labels) if warmup else None
+    draw = torch.Generator(device=device).manual_seed(seed + 880)
     step = 0
     for epoch in range(1, epochs + 1):
         start = time.monotonic()
@@ -176,7 +184,18 @@ def train(
                 crop = None
                 target = labels.target[idx]
                 mask = labels.mask[idx] * spatial_weight
-            residual = bank.forward(model, rows, mode, step % 4 if rotate else 0, crop)
+            later = None
+            if delay_fraction and bank.observations is not None:
+                choices = bank.observations.later[idx]
+                p = torch.rand(len(idx), device=device, generator=draw)
+                slots = (
+                    ((choices >= 0).sum(1) * p / delay_fraction)
+                    .long()
+                    .clamp_max(choices.size(1) - 1)
+                )
+                candidate = choices.gather(1, slots[:, None])[:, 0]
+                later = torch.where(p < delay_fraction, candidate, -1)
+            residual = bank.forward(model, rows, mode, step % 4 if rotate else 0, crop, later)
             error = (residual - target).square()
             loss = ((error * mask).sum((2, 3)) / mask.sum((2, 3)).clamp_min(1)).mean()
             loss.backward()
@@ -238,6 +257,7 @@ if __name__ == "__main__":
     parser.add_argument("--core-weight", type=float, default=0.0)
     parser.add_argument("--supplement", action="store_true")
     parser.add_argument("--prior-abi", action="store_true")
+    parser.add_argument("--delay-fraction", type=float, default=0.0)
     parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
     parser.add_argument("--families", nargs="+", default=DEFAULT)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")

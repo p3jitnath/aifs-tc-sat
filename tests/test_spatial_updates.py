@@ -286,3 +286,52 @@ def test_recurrent_filter_stops_at_the_requested_lead():
     after = model(planes, context, operators, (trajectory, step, issue))
     torch.testing.assert_close(before[0], after[0])
     assert not torch.allclose(before[1], after[1])
+
+
+def test_innovations_are_disabled_without_observations():
+    """A no-data case must give the same control at all reissue times."""
+    from aifs_tcint.fields.spatial_model import InnovationFilter
+
+    model = InnovationFilter(36, 116, width=8, depth=1, dropout=0.0).eval()
+    planes = torch.zeros(2, 36, 32, 32)
+    trajectory = torch.randn(2, 5, 57, 32, 32)
+    context = torch.zeros(2, 116)
+    issue = torch.tensor([0.0, 3.0])
+    update = model._observed(planes, context, trajectory, issue)
+    assert not update.any()
+    planes[1, -34 + 15] = 1
+    changed = model._observed(planes, context, trajectory, issue)
+    assert not changed[0].any() and changed[1].abs().sum() > 0
+
+
+def test_delay_augmentation_respects_issue_age_storm_and_six_hour_minimum():
+    """Select only measured reissues of fitting storms that precede verification."""
+    import pandas as pd
+
+    from aifs_tcint.fields.spatial_delays import delayed_pairs
+
+    stamps = pd.date_range("2021-09-08", periods=6, freq="3h", tz="UTC")
+    issues = pd.DataFrame(
+        dict(
+            storm_id=["a", "b", "a", "a", "a", "a"],
+            as_of_time=stamps,
+            anchor_lead_hours=12,
+            lead_from_as_of_hours=[12, 9, 12, 9, 12, 9],
+            storm_temporal_role=["fit"] * 5 + ["calibration"],
+        )
+    )
+    forecasts = pd.DataFrame(
+        dict(
+            storm_id=["a", "a", "a", "b", "a"],
+            temporal_role=["fit", "fit", "fit", "fit", "calibration"],
+            initialization_time=stamps[0],
+            valid_time=stamps[0] + pd.to_timedelta([6, 12, 18, 24, 24], unit="h"),
+        )
+    )
+    anchors, sources, hours, choices = delayed_pairs(issues, forecasts)
+    np.testing.assert_array_equal(anchors, [0, 0, 0])
+    np.testing.assert_array_equal(sources, [2, 3, 4])
+    np.testing.assert_array_equal(hours, [6, 9, 12])
+    assert (choices[[0, 3, 4]] == -1).all()
+    assert choices[1].tolist() == [6, -1, -1, -1, -1]
+    assert choices[2].tolist() == [6, 7, 8, -1, -1]

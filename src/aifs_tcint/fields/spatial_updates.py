@@ -7,6 +7,7 @@ import pandas as pd
 import torch
 from torch.nn import functional as F
 
+from .spatial_delays import delayed_pairs
 from .spatial_inputs import ForecastTiles
 from .spatial_observations import SENSORS, SIZE, episode_inputs
 
@@ -220,6 +221,8 @@ class Observations:
         Fill missing training images with separately verified NOAA ABI observations.
     prior_abi : bool, optional
         Include a second NOAA frame at least 45 minutes before each latest scene.
+    delays : bool, optional
+        Expose training-only revisions from later same-storm observations.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
@@ -232,11 +235,12 @@ class Observations:
         tiles: ForecastTiles,
         supplement: bool = False,
         prior_abi: bool = False,
+        delays: bool = False,
     ):
         """Join observations by snapshot identity and resample in storm coordinates."""
         if prior_abi and not supplement:
             raise ValueError("A prior training image requires its current counterpart")
-        if supplement and period != "development":
+        if (supplement or delays) and period != "development":
             raise ValueError("Supplemental images are restricted to training")
         events, _, queries = episode_inputs(period)
         root = tiles.path / "observed"
@@ -253,20 +257,40 @@ class Observations:
             latest, step, track = (archive[key] for key in ("latest", "step", "track"))
         with np.load(tiles.source / "predictors.npz") as archive:
             context = archive["context"][first]
+        original = latest
+        parent = np.arange(len(records))
+        self.later = None
+        if delays:
+            anchor, donor, hours, indices = delayed_pairs(queries.iloc[first], tiles.rows)
+            if np.any(step[donor] != 0):
+                raise ValueError("Expected a cycle-initial operational fix")
+            parent = np.concatenate((parent, donor))
+            self.later = tiles._tensor(indices)
+            # Keep only the older AIFS state. The new snapshot contributes its
+            # operational observations, clock and measured sensor locations.
+            extra_context = context[anchor].copy()
+            extra_context[:, 97] = hours
+            extra_context[:, 102] = context[donor, 102]
+            context = np.concatenate((context, extra_context))
+            track = np.concatenate((track, track[anchor]))
+            latest = latest[parent]
+            step = np.concatenate((step, hours // 6))
         features = fix_features(track, latest, step, context[:, 102], context)
         self.fix = tiles._tensor(features)
         self.structure = tiles._pack(_fix_planes(tiles._tensor(latest).float(), self.fix))
         origin = pd.to_datetime(queries.as_of_time.iloc[first], utc=True, format="mixed")
+        origin = origin.iloc[parent]
+        expanded = records.iloc[parent]
         planes, descriptions = [], []
         for sensor in ("geo", "prior", "pmw", "sar"):
             name = "geo" if sensor == "prior" else sensor
             with np.load(root / f"{name}.npz") as archive:
-                lookup = pd.Index(archive["events"]).get_indexer(records[sensor])
+                lookup = pd.Index(archive["events"]).get_indexer(expanded[sensor])
                 present = np.flatnonzero(lookup >= 0)
                 selected = lookup[present]
                 centers = archive["centers"][selected]
                 images = tiles._tensor(archive["images"][selected])
-            sensors = records[sensor].iloc[present]
+            sensors = expanded[sensor].iloc[present]
             stamp = pd.to_datetime(
                 [events[k]["acquisition_end"] for k in sensors], format="mixed", utc=True
             )
@@ -274,8 +298,12 @@ class Observations:
                 source = "abi.npz" if sensor == "geo" else "prior-abi.npz"
                 with np.load(root / source) as archive:
                     extra, acquired, coordinates, pixels = training_images(
-                        archive, records, queries.iloc[first], latest[:, :2]
+                        archive, records, queries.iloc[first], original[:, :2]
                     )
+                order = pd.Index(extra).get_indexer(parent)
+                extra = np.flatnonzero(order >= 0)
+                keys = order[extra]
+                acquired, coordinates, pixels = acquired[keys], coordinates[keys], pixels[keys]
                 if sensor == "geo":
                     current_abi = pd.Series(acquired, index=extra)
                 else:
@@ -302,13 +330,13 @@ class Observations:
             decay_hours = {"geo": 3, "pmw": 6, "sar": 9}[name]
             strength = tiles._tensor(np.exp(-ages / decay_hours)).float()
             bank = torch.zeros(
-                (len(records), SENSORS[name], 32, 32), dtype=torch.float16, device=tiles.device
+                (len(parent), SENSORS[name], 32, 32), dtype=torch.float16, device=tiles.device
             )
             ids = tiles._tensor(present)
             for block in torch.arange(len(present), device=tiles.device).split(512):
                 aligned = align_image(images[block], offset[block])
                 bank[ids[block]] = (aligned * strength[block, None, None, None]).half()
-            desc = torch.zeros(len(records), 2, device=tiles.device)
+            desc = torch.zeros(len(parent), 2, device=tiles.device)
             desc[ids, 0] = strength
             desc[ids, 1] = 1
             planes.append(bank)
@@ -316,7 +344,9 @@ class Observations:
         self.satellite = torch.cat(planes, dim=1).contiguous(memory_format=torch.channels_last)
         self.summary = torch.cat(descriptions, dim=1)
 
-    def inputs(self, rows: torch.Tensor, mode: str) -> tuple[torch.Tensor, torch.Tensor]:
+    def inputs(
+        self, rows: torch.Tensor, mode: str, later: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Return matched spatial and scalar updates for the requested comparison.
 
         Parameters
@@ -325,6 +355,8 @@ class Observations:
             Query rows, including repeated forecast samples.
         mode : str
             Fixes or observed. Unavailable information is identically zero.
+        later : torch.Tensor, optional
+            Training-only alternative observation indices or negative for no change.
 
         Returns
         -------
@@ -333,6 +365,8 @@ class Observations:
             across comparison arms.
         """
         index = self.index[rows]
+        if later is not None:
+            index = torch.where(later >= 0, later, index)
         if mode not in ("fixes", "observed"):
             raise ValueError("Unknown observation setting")
         a, b = self.structure[index], self.satellite[index]

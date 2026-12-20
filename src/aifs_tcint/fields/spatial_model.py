@@ -522,10 +522,109 @@ class RingFilter(VortexFilter):
         return increments
 
 
+class InnovationFilter(VortexFilter):
+    """Condition the forecast response on a local observation innovation.
+
+    Parameters
+    ----------
+    channels, context : int
+        Input channels and scalar context dimensions.
+    width, depth : int, optional
+        Number of filters and local blocks.
+    dropout : float, optional
+        Training dropout for spatial features.
+    operators : bool, optional
+        Use local displacement and smoothing operators.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        context: int,
+        width: int = 96,
+        dropout: float = 0.24,
+        depth: int = 2,
+        operators: bool = True,
+    ):
+        """Project each sensor and the issue-time background to common features."""
+        super().__init__(channels, context, width, dropout, depth, operators)
+        self.sensor = nn.ModuleList(
+            nn.Conv2d(n, 8, 3, padding=1, bias=False) for n in (8, 8, 8, 8, 2)
+        )
+        self.background = nn.Sequential(
+            nn.Conv2d(57, 48, 1), nn.SiLU(), nn.Conv2d(48, 40, 3, padding=1)
+        )
+        self.innovation = nn.Sequential(
+            nn.Conv2d(40, 48, 1, bias=False),
+            nn.SiLU(),
+            nn.Conv2d(48, width, 3, padding=1, bias=False),
+        )
+        self.gain = nn.Conv2d(width, width, 1)
+        self.spread = nn.Sequential(
+            nn.Conv2d(width, width, 3, padding=2, dilation=2, bias=False),
+            nn.SiLU(),
+            nn.Conv2d(width, width, 1, bias=False),
+        )
+
+    def _observed(self, planes, scalars, fields, issue):
+        """Zero innovations wherever an eligible measurement is unavailable."""
+        fix, geo, prior, pmw, radar = planes[:, -34:].split((8, 8, 8, 8, 2), 1)
+        support = torch.stack(
+            [
+                scalars[:, 34 + 47, None, None].expand_as(fix[:, 0]),
+                geo[:, 7],
+                prior[:, 7],
+                pmw[:, 1::2].mean(1),
+                radar[:, 1],
+            ],
+            1,
+        )
+        source = (fix, geo, prior, pmw, radar)
+        encoded = torch.cat(
+            [layer(image) for layer, image in zip(self.sensor, source, strict=True)], 1
+        )
+        row = torch.arange(len(planes), device=planes.device)
+        step = issue.long().clamp(0, 3)
+        alpha = (issue - step).float().clamp(0, 1)[:, None, None, None]
+        initial = torch.lerp(fields[row, step].float(), fields[row, step + 1].float(), alpha)
+        expected = self.background(initial)
+        residual = encoded - expected * support.repeat_interleave(8, dim=1)
+        return self.innovation(residual)
+
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor, path: tuple
+    ) -> torch.Tensor:
+        """Propagate local mismatches into the forecast through a learned gain.
+
+        Parameters
+        ----------
+        planes, scalars : torch.Tensor
+            Predictor images and issue features.
+        stencils : torch.Tensor
+            Original field gradients and local smoothing increments.
+        path : tuple
+            Co-moving AIFS states from one run, target step and issue step.
+
+        Returns
+        -------
+        torch.Tensor
+            Predicted normalized field increments.
+        """
+        fields, _, issue = path
+        evidence = self._observed(planes, scalars, fields, issue)
+        state = self.stem(planes) + self.scalar(scalars)[:, :, None, None]
+        signal = evidence * self.gain(state).sigmoid()
+        state = state + signal + self.spread(signal)
+        for block in self.blocks:
+            state = state + block(state)
+        return self._transport(state, scalars, stencils)
+
+
 ARCHITECTURES = {
     "multiscale": SpatialUNet,
     "local": LocalFilter,
     "vortex": VortexFilter,
     "path": PathFilter,
     "ring": RingFilter,
+    "innovation": InnovationFilter,
 }

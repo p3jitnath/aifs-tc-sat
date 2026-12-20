@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from .spatial_inputs import ForecastTiles
-from .spatial_model import PathFilter, local_operators
+from .spatial_model import InnovationFilter, PathFilter, local_operators
 from .spatial_rotation import Rotation
 from .spatial_updates import Observations
 
@@ -30,6 +30,8 @@ class IssuedForecasts:
         Include the available training-only GOES scenes.
     prior_abi : bool, optional
         Pair the extra GOES scenes with eligible earlier observations.
+    delays : bool, optional
+        Link later observation snapshots to eligible earlier training forecasts.
     """
 
     def __init__(
@@ -41,11 +43,12 @@ class IssuedForecasts:
         observed: bool = True,
         supplement: bool = False,
         prior_abi: bool = False,
+        delays: bool = False,
     ):
         """Cache the input images and forecast-to-query index for a single experiment."""
         self.tiles = tiles
         self.observations = (
-            Observations(period, tiles, supplement, prior_abi) if observed else None
+            Observations(period, tiles, supplement, prior_abi, delays) if observed else None
         )
         self.inputs = tiles.features(families)
         self.context = tiles.context
@@ -124,7 +127,7 @@ class IssuedForecasts:
         """
         return self.order[self.start[ids] + (self.count[ids] * quantile).long()]
 
-    def forward(self, model, rows, mode, turns=0, crop=None):
+    def forward(self, model, rows, mode, turns=0, crop=None, later=None):
         """Calculate a normalized residual without any verification inputs.
 
         Parameters
@@ -139,6 +142,8 @@ class IssuedForecasts:
             Counterclockwise quarter turns for rotational augmentation.
         crop : tuple, optional
             Training-only translated weather inputs, operators and sensor grid.
+        later : torch.Tensor, optional
+            Indices of training-only later observation snapshots or minus one.
 
         Returns
         -------
@@ -150,7 +155,7 @@ class IssuedForecasts:
             images = self.inputs.new_zeros(len(rows), Observations.channels, 32, 32)
             context = self.context.new_zeros(len(rows), Observations.features)
         elif self.observations is not None:
-            images, context = self.observations.inputs(rows, mode)
+            images, context = self.observations.inputs(rows, mode, later)
         else:
             raise ValueError("Observations were not loaded")
         if crop is None:
@@ -167,7 +172,9 @@ class IssuedForecasts:
             planes, scalars, stencils = self.rotation.augment(planes, scalars, stencils, turns)
         planes = planes.contiguous(memory_format=torch.channels_last)
         extra = (
-            (self._sequence(ids, rows, turns, crop),) if isinstance(model, PathFilter) else ()
+            (self._sequence(ids, rows, turns, crop),)
+            if isinstance(model, (PathFilter, InnovationFilter))
+            else ()
         )
         if planes.is_cuda:
             with torch.autocast("cuda", dtype=torch.bfloat16):
