@@ -1,0 +1,39 @@
+{
+  "stats": "58a345e30a4b4d991bf15b3a715659e0dddbe6aa7f9c147aff32ba37c7c6fe8c",
+  "weight": 0.25,
+  "threshold": 0.2,
+  "control": {
+    "7": {
+      "epoch": 12,
+      "brier": 0.049686408114119764,
+      "sha256": "6a4b1a29bcae30f18153d2248d8dcca1fb762e89b5cde46907102b7989a5bbb6"
+    },
+    "42": {
+      "epoch": 3,
+      "brier": 0.0487082514277543,
+      "sha256": "e75b36428da25b7e738da362f04b234eda9d74ce160242744a0efa5f06fe9ed8"
+    },
+    "87": {
+      "epoch": 3,
+      "brier": 0.04970543699977199,
+      "sha256": "a6e69565c31cdd14370237868b1a24a9b617241e377580132d2c869186f5e525"
+    }
+  },
+  "observed": {
+    "7": {
+      "epoch": 11,
+      "brier": 0.049284748250861224,
+      "sha256": "3d59a196a18276ecae2e577de3a2c7b4f5ec0dacfd59e6bc0d9ee882a90c53ad"
+    },
+    "42": {
+      "epoch": 12,
+      "brier": 0.049909190667677406,
+      "sha256": "2ca498a98bc69874300f60e47b8ee602c6a9c69a93a41169aa0627c0db6e72f6"
+    },
+    "87": {
+      "epoch": 14,
+      "brier": 0.0486179028222653,
+      "sha256": "6c0ef101752c17b6f0a24e07957bbd6958c87c6f571ac4e52bf96e1f7a1c1948"
+    }
+  }
+}

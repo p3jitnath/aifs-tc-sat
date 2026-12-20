@@ -99,6 +99,47 @@ def forecasts(config: dict) -> pd.DataFrame:
     return frame
 
 
+def alert_scores(storms, label, prob, threshold):
+    """Measure RI detection with equal total weight per cyclone.
+
+    Parameters
+    ----------
+    storms, label, prob : pandas.Series
+        Cyclone identifier, binary outcome and probability for each issue.
+        Missing outcomes are excluded from all alert statistics.
+    threshold : float
+        Minimum probability for a positive alert.
+
+    Returns
+    -------
+    dict
+        Cyclone-weighted discrimination and threshold scores, and unweighted
+        reissue counts for hits, false alarms and misses.
+    """
+    if not prob.between(0, 1).all():
+        raise ValueError("Invalid RI probability")
+    subset = label.notna()
+    weights = 1 / storms[subset].value_counts()
+    w = storms[subset].map(weights).to_numpy()
+    w = w / w.sum()
+    y, p = label[subset].to_numpy(), prob[subset].to_numpy()
+    positive = p >= threshold
+    hits = w[positive & (y == 1)].sum()
+    alerts = dict(
+        ap=average_precision_score(y, p, sample_weight=w),
+        auc=roc_auc_score(y, p, sample_weight=w),
+        prevalence=np.dot(y, w),
+        mean_probability=np.dot(p, w),
+        recall=hits / w[y == 1].sum(),
+        precision=hits / w[positive].sum() if positive.any() else None,
+        csi=hits / w[positive | (y == 1)].sum(),
+        hits=int((positive & (y == 1)).sum()),
+        false_alarms=int((positive & (y == 0)).sum()),
+        misses=int((~positive & (y == 1)).sum()),
+    )
+    return alerts
+
+
 def scalar_scores(frame: pd.DataFrame, prefix: str, threshold: float):
     """Measure cyclone-weighted intensity errors and RI alert performance.
 
@@ -131,28 +172,8 @@ def scalar_scores(frame: pd.DataFrame, prefix: str, threshold: float):
     alerts = {}
     if prefix + "ri" in frame:
         prob = frame[prefix + "ri"]
-        if not prob.between(0, 1).all():
-            raise ValueError("Invalid RI probability")
+        alerts = alert_scores(storms, label, prob, threshold)
         errors["brier"] = (prob - label) ** 2
-        subset = label.notna()
-        weights = 1 / frame[subset].groupby("storm_id").size()
-        w = storms[subset].map(weights).to_numpy()
-        w = w / w.sum()
-        y, p = label[subset].to_numpy(), prob[subset].to_numpy()
-        positive = p >= threshold
-        hits = w[positive & (y == 1)].sum()
-        alerts = dict(
-            ap=average_precision_score(y, p, sample_weight=w),
-            auc=roc_auc_score(y, p, sample_weight=w),
-            prevalence=np.dot(y, w),
-            mean_probability=np.dot(p, w),
-            recall=hits / w[y == 1].sum(),
-            precision=hits / w[positive].sum() if positive.any() else None,
-            csi=hits / w[positive | (y == 1)].sum(),
-            hits=int((positive & (y == 1)).sum()),
-            false_alarms=int((positive & (y == 0)).sum()),
-            misses=int((~positive & (y == 1)).sum()),
-        )
     return errors.groupby(storms).mean(), alerts
 
 
