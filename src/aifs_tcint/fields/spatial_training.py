@@ -36,6 +36,7 @@ def train(
     network: str = "multiscale",
     rotate: bool = False,
     supplement: bool = False,
+    prior_abi: bool = False,
     core_weight: float = 0.0,
     warmup: int = 0,
 ) -> None:
@@ -72,13 +73,19 @@ def train(
         Rotate each training batch and unrotate outputs before computing errors.
     supplement : bool, optional
         Use the additional historical ABI imagery during fitting.
+    prior_abi : bool, optional
+        Include earlier images paired with the supplemental ABI frames.
     core_weight : float, optional
         Extra training weight around the forecast center. Verification is unchanged.
     warmup : int, optional
         Epochs using randomly shifted views of larger environmental maps.
     """
+    if prior_abi and not supplement:
+        raise ValueError("Prior imagery requires supplemental observations")
     if supplement and mode != "observed":
         raise ValueError("Supplemental imagery requires the observation arm")
+    if network == "ring" and tuple(families) != FAMILIES:
+        raise ValueError("Ring filters require the environmental feature layout")
     if warmup and (tuple(families) != FAMILIES or not operators or warmup >= epochs):
         raise ValueError("Check environmental input order, operators and warmup epochs")
     out = confine(SPATIAL / "models" / name)
@@ -94,6 +101,7 @@ def train(
         operators,
         observed=mode != "control",
         supplement=supplement,
+        prior_abi=prior_abi,
     )
     print(
         "input",
@@ -127,6 +135,7 @@ def train(
         warmup=warmup,
         rotate=rotate,
         supplement=digest(tiles.path / "observed" / "abi.npz") if supplement else None,
+        prior_abi=digest(tiles.path / "observed" / "prior-abi.npz") if prior_abi else None,
         mode=mode,
     )
     (out / "settings.json").write_text(json.dumps(config, indent=2) + "\n")
@@ -228,6 +237,7 @@ if __name__ == "__main__":
     parser.add_argument("--warmup", type=int, default=0)
     parser.add_argument("--core-weight", type=float, default=0.0)
     parser.add_argument("--supplement", action="store_true")
+    parser.add_argument("--prior-abi", action="store_true")
     parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
     parser.add_argument("--families", nargs="+", default=DEFAULT)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")

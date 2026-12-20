@@ -424,9 +424,108 @@ class PathFilter(VortexFilter):
         return self._transport(hidden, scalars, stencils)
 
 
+class RingFilter(VortexFilter):
+    """Exchange information around the forecast center in concentric rings.
+
+    Parameters
+    ----------
+    channels, context : int
+        Image and context dimensions in the environmental crop layout.
+    width, depth : int, optional
+        Width and number of local convolutional blocks.
+    dropout : float, optional
+        Channel dropout during fitting.
+    operators : bool, optional
+        Use the local gradients for coherent vortex transport.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        context: int,
+        width: int = 64,
+        dropout: float = 0.1,
+        depth: int = 2,
+        operators: bool = True,
+    ):
+        """Encode tangential wind and the azimuthal mean and first harmonic."""
+        super().__init__(channels, context, width, dropout, depth, operators)
+        if channels != 325:
+            raise ValueError("Expected the environmental crop feature layout")
+        # Raw winds and changes at the five verification levels, followed by
+        # the CARQ vortex winds. Each first component is followed by north.
+        east = [
+            start + i
+            for start in (0, 57, 85, 113, 147, 175, 204, 233, 262)
+            for i in (0, 5, 10, 15, 20)
+        ]
+        self.register_buffer("east", torch.tensor([*east, 292]))
+        self.register_buffer("radii", torch.arange(0.0, 26.0, 2.0))
+        self.convert = nn.Conv2d(2 * len(self.east), width, 1)
+        self.summary = nn.Conv2d(width, 16, 1)
+        self.modulate = nn.Sequential(
+            nn.Conv2d(48, width, 1, bias=False), nn.BatchNorm2d(width), nn.SiLU()
+        )
+        self.polar = nn.Conv2d(width, 10, 1)
+        nn.init.zeros_(self.polar.weight)
+        nn.init.zeros_(self.polar.bias)
+
+    def _moments(self, planes, state, x, y):
+        """Pool the hidden state over soft radial bins around the forecast center."""
+        radius = planes[:, 143:144].float().flatten(2) * 16
+        kernel = torch.exp(-0.5 * ((radius - self.radii[:, None]) / 1.4).square())
+        weight = kernel / kernel.sum(-1, keepdim=True).clamp_min(1.0e-5)
+        projection = kernel / kernel.sum(1, keepdim=True).clamp_min(1.0e-5)
+        local = self.summary(state)
+        values = torch.cat((local, local * x, local * y), 1).flatten(2)
+        rings = values @ weight.transpose(1, 2)
+        fields = (rings @ projection).unflatten(2, (32, 32))
+        mean, cosine, sine = fields.chunk(3, 1)
+        return self.modulate(
+            torch.cat((mean, cosine * x + sine * y, sine * x - cosine * y), 1)
+        )
+
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor
+    ) -> torch.Tensor:
+        """Predict localized increments and radial and tangential wind changes.
+
+        Parameters
+        ----------
+        planes, scalars : torch.Tensor
+            Spatial inputs and issue-specific context.
+        stencils : torch.Tensor
+            Horizontal changes in training error units.
+
+        Returns
+        -------
+        torch.Tensor
+            Full-resolution corrections in geographic component order.
+        """
+        x, y = planes[:, 144:145], planes[:, 145:146]
+        u, v = planes[:, self.east], planes[:, self.east + 1]
+        projected = torch.cat([x * u + y * v, x * v - y * u], 1)
+        state = (
+            self.stem(planes)
+            + self.convert(projected)
+            + self.scalar(scalars)[:, :, None, None]
+        )
+        for i, block in enumerate(self.blocks):
+            state = state + block(state)
+            if i == 0:
+                state = state + self._moments(planes, state, x, y)
+        increments = self._transport(state, scalars, stencils)
+        radial, tangent = self.polar(state).float().chunk(2, 1)
+        east = self.east[:5]
+        increments[:, east] += radial * x - tangent * y
+        increments[:, east + 1] += radial * y + tangent * x
+        return increments
+
+
 ARCHITECTURES = {
     "multiscale": SpatialUNet,
     "local": LocalFilter,
     "vortex": VortexFilter,
     "path": PathFilter,
+    "ring": RingFilter,
 }

@@ -1,0 +1,112 @@
+"""Check model pairing, validation-only calibration and matched spatial metrics."""
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+
+from aifs_tcint.fields.field_data import OUTPUTS
+from aifs_tcint.fields.spatial_calibration import basis, calibrate, moments
+from aifs_tcint.fields.spatial_replay import matched_config, physical_grid
+from aifs_tcint.fields.spatial_scores import paired_reductions, summarize
+
+
+def test_matching_excludes_different_seeds_or_architectures():
+    """Disallow attributing changes in other model settings to observations."""
+    control = {"mode": "control", "name": "a", "seed": 5, "width": 32}
+    sensor = {**control, "mode": "observed", "name": "b", "supplement": "archive"}
+    assert matched_config(control, sensor) == {"seed": 5, "width": 32}
+    with pytest.raises(ValueError, match="Unmatched"):
+        matched_config(control, sensor | {"seed": 7})
+    with pytest.raises(ValueError, match="Unmatched"):
+        matched_config(control, sensor | {"width": 64})
+    with pytest.raises(ValueError, match="control"):
+        matched_config(sensor, control)
+
+
+def test_moments_reconstruct_masked_squared_error():
+    """Recover spatial MSE from the joint Gram matrix for arbitrary gains."""
+    n = 3
+    increment = torch.randn(n, 28, 32, 32)
+    ops = torch.randn(n, 4, 28, 32, 32)
+    step = torch.tensor([1, 2, 4])
+    target = torch.randn_like(increment)
+    mask = torch.rand(n, 1, 32, 32) > 0.2
+    terms = basis(increment, ops, step)
+    gram = moments(terms, target, mask)
+    gains = torch.randn(28, 5)
+    v = torch.cat([gains, -torch.ones(28, 1)], 1)
+    expected = ((terms * gains[:, :, None, None]).sum(2) - target).square()
+    expected = (expected * mask).sum((-2, -1)) / mask.sum((-2, -1))
+    actual = torch.einsum("ci,bcij,cj->bc", v, gram, v)
+    torch.testing.assert_close(actual, expected, rtol=1.0e-5, atol=1.0e-6)
+
+
+def test_storm_holdout_recovers_shared_wind_gain_and_skips_missing_support():
+    """Learn a common amplitude with no dependence on invalid pixels."""
+    terms = torch.randn(6, 28, 5, 6, 6)
+    target = terms[:, :, 0] * 1.3
+    mask = torch.ones(6, 1, 6, 6, dtype=torch.bool)
+    mask[0] = False
+    gram = moments(terms, target, mask).numpy()
+    assert np.isnan(gram[0]).all()
+    gains, report = calibrate(gram[1:].astype(float))
+    assert report["out_of_fold"] < report["uncalibrated"] * 0.01
+    np.testing.assert_allclose(gains[:, 0], 1.3, atol=0.025)
+    np.testing.assert_array_equal(gains[20], gains[21])
+    with pytest.raises(ValueError, match="finite"):
+        calibrate(gram)
+
+
+def test_spatial_constraints_do_not_clamp_signed_winds():
+    """Enforce the same moisture limits for both learned comparisons."""
+    raw = torch.zeros(2, 28, 4, 4)
+    delta = torch.full_like(raw, -1)
+    delta[:, 25] = 1.0
+    out = physical_grid(raw, delta, torch.tensor(2.0))
+    assert out[:, [4, 9, 14, 19, 26]].eq(0).all()
+    assert out[:, 25].eq(-2).all() and out[:, 20].eq(-2).all()
+    assert not raw.any()
+
+
+def test_bootstrap_preserves_pairs_and_takes_roots_after_averaging():
+    """Compute percent reduction on mean errors with exactly paired storm draws."""
+    values = np.array([[1.0, 0.25, 0.16], [9.0, 2.25, 1.44]])
+    report = paired_reductions(values, True)
+    assert report["raw"] == pytest.approx(np.sqrt(5))
+    assert report["corrected_vs_control"]["reduction_pct"] == pytest.approx(20.0)
+    np.testing.assert_allclose(report["corrected_vs_raw"]["ci95_pct"], [60, 60])
+    assert report["corrected_vs_raw"]["improved_storms"] == 2
+
+
+def test_summary_uses_common_verification_and_equal_cyclone_weights():
+    """Prevent storms with frequent images from dominating the comparison."""
+    frame = pd.DataFrame(
+        {
+            "snapshot_id": list("abcd"),
+            "sample_id": [1, 1, 2, 3],
+            "storm_id": list("aabc"),
+            "ri_label": [1, 1, 0, 0],
+        }
+    )
+    raw = np.repeat(np.array([2, 4, 7, np.nan])[:, None], 28, axis=1)
+    archive = dict(
+        raw=raw,
+        control=raw * 0.8,
+        corrected=raw * 0.7,
+        core_raw=raw,
+        core_control=raw * 0.8,
+        core_corrected=raw * 0.7,
+        channels=OUTPUTS,
+        scales=np.ones(28),
+        snapshot_id=frame.snapshot_id,
+        sample_id=frame.sample_id,
+    )
+    report = summarize(frame, archive)["full_grid"]
+    assert report["all"]["raw"] == 5
+    assert report["all"]["storms"] == 2 and report["ri_all"]["storms"] == 1
+    assert report["queries"] == 3 and report["forecasts"] == 2
+    assert report["ri_all"]["raw"] == 3
+    archive["corrected"][1, 0] = np.nan
+    with pytest.raises(ValueError, match="Unpaired"):
+        summarize(frame, archive)

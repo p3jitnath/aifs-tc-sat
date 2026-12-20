@@ -88,3 +88,27 @@ def test_local_filter_identity_and_trainable_layers():
     assert predicted.shape == (2, 28, 8, 8) and predicted.eq(0).all()
     (predicted - 1).square().mean().backward()
     assert model.head[-1].weight.grad.abs().sum() > 0
+
+
+def test_ring_moments_are_equivariant_to_rotation_about_the_center():
+    """Rotate the angular field and validate the mean and first harmonic readout."""
+    from aifs_tcint.fields.spatial_model import RingFilter
+
+    model = RingFilter(325, 3, width=8, depth=1, dropout=0.0).eval()
+    axis = torch.arange(32) - 15.5
+    x, y = torch.meshgrid(axis, axis, indexing="xy")
+    radius = torch.hypot(x, y)
+    planes = torch.zeros(1, 325, 32, 32)
+    planes[:, 143:146] = torch.stack((radius / 16, x / radius, y / radius))
+    state = torch.randn(1, 8, 32, 32)
+    expected = model._moments(planes, state, planes[:, 144:145], planes[:, 145:146])
+    actual = model._moments(
+        planes, torch.rot90(state, 1, (-1, -2)), planes[:, 144:145], planes[:, 145:146]
+    )
+    torch.testing.assert_close(
+        actual, torch.rot90(expected, 1, (-1, -2)), atol=1.0e-6, rtol=1.0e-5
+    )
+    fields = model(planes, torch.randn(1, 3), torch.randn(1, 4, 28, 32, 32))
+    assert fields.eq(0).all()
+    (fields - 1).square().mean().backward()
+    assert model.polar.weight.grad.abs().sum() > 0

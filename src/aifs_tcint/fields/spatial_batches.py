@@ -28,6 +28,8 @@ class IssuedForecasts:
         Load operational observations. Disable for a forecast-only control.
     supplement : bool, optional
         Include the available training-only GOES scenes.
+    prior_abi : bool, optional
+        Pair the extra GOES scenes with eligible earlier observations.
     """
 
     def __init__(
@@ -38,10 +40,13 @@ class IssuedForecasts:
         operators: bool,
         observed: bool = True,
         supplement: bool = False,
+        prior_abi: bool = False,
     ):
         """Cache the input images and forecast-to-query index for a single experiment."""
         self.tiles = tiles
-        self.observations = Observations(period, tiles, supplement) if observed else None
+        self.observations = (
+            Observations(period, tiles, supplement, prior_abi) if observed else None
+        )
         self.inputs = tiles.features(families)
         self.context = tiles.context
         self.sample = tiles._tensor(tiles.mapping)

@@ -218,14 +218,24 @@ class Observations:
         Forecast index and issue schedule for alignment.
     supplement : bool, optional
         Fill missing training images with separately verified NOAA ABI observations.
+    prior_abi : bool, optional
+        Include a second NOAA frame at least 45 minutes before each latest scene.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
     channels = 8 + 2 * SENSORS["geo"] + SENSORS["pmw"] + SENSORS["sar"]
     features = 48 + (channels - 8) + 2 * 4
 
-    def __init__(self, period: str, tiles: ForecastTiles, supplement: bool = False):
+    def __init__(
+        self,
+        period: str,
+        tiles: ForecastTiles,
+        supplement: bool = False,
+        prior_abi: bool = False,
+    ):
         """Join observations by snapshot identity and resample in storm coordinates."""
+        if prior_abi and not supplement:
+            raise ValueError("A prior training image requires its current counterpart")
         if supplement and period != "development":
             raise ValueError("Supplemental images are restricted to training")
         events, _, queries = episode_inputs(period)
@@ -260,11 +270,22 @@ class Observations:
             stamp = pd.to_datetime(
                 [events[k]["acquisition_end"] for k in sensors], format="mixed", utc=True
             )
-            if sensor == "geo" and supplement:
-                with np.load(root / "abi.npz") as archive:
+            if (sensor == "geo" and supplement) or (sensor == "prior" and prior_abi):
+                source = "abi.npz" if sensor == "geo" else "prior-abi.npz"
+                with np.load(root / source) as archive:
                     extra, acquired, coordinates, pixels = training_images(
                         archive, records, queries.iloc[first], latest[:, :2]
                     )
+                if sensor == "geo":
+                    current_abi = pd.Series(acquired, index=extra)
+                else:
+                    gap = current_abi.reindex(extra).array - acquired
+                    keep = gap >= pd.Timedelta(minutes=45)
+                    extra, acquired, coordinates, pixels = (
+                        values[keep] for values in (extra, acquired, coordinates, pixels)
+                    )
+                    if np.intersect1d(present, extra).size:
+                        raise ValueError("An original prior image would be overwritten")
                 present = np.concatenate((present, extra))
                 stamp = stamp.append(acquired)
                 centers = np.concatenate((centers, coordinates))
