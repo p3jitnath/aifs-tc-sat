@@ -13,7 +13,7 @@ from ..paths import confine
 from .spatial_archive import SPATIAL
 from .spatial_batches import IssuedForecasts
 from .spatial_inputs import ForecastTiles, Verification
-from .spatial_model import SpatialUNet
+from .spatial_model import ARCHITECTURES
 
 DEFAULT = ("state", "texture", "start", "earlier", "background", "previous", "lagged", "end")
 
@@ -31,6 +31,8 @@ def train(
     device: str = "cuda",
     mode: str = "observed",
     operators: bool = True,
+    network: str = "multiscale",
+    rotate: bool = False,
 ) -> None:
     """Optimize a field model with a moving average of the trainable parameters.
 
@@ -59,6 +61,10 @@ def train(
         for both fixes and satellite images.
     operators : bool, optional
         Estimate local movement and smoothing in addition to residuals.
+    network : str, optional
+        Use multiscale features or a short-range convolutional filter.
+    rotate : bool, optional
+        Rotate each training batch and unrotate outputs before computing errors.
     """
     out = confine(SPATIAL / "models" / name)
     out.mkdir(parents=True, exist_ok=False)
@@ -96,10 +102,14 @@ def train(
         batch=batch,
         lr=lr,
         architecture=architecture,
+        network=network,
+        rotate=rotate,
         mode=mode,
     )
     (out / "settings.json").write_text(json.dumps(config, indent=2) + "\n")
-    model = SpatialUNet(**architecture).to(device, memory_format=torch.channels_last)
+    model = ARCHITECTURES[network](**architecture).to(
+        device, memory_format=torch.channels_last
+    )
     ema = copy.deepcopy(model).requires_grad_(False)
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=lr, weight_decay=0.025, fused=bank.inputs.is_cuda
@@ -123,7 +133,7 @@ def train(
         for idx in order.split(batch):
             optimizer.zero_grad(set_to_none=True)
             rows = bank.select(idx, torch.rand(len(idx), device=device))
-            residual = bank.forward(model, rows, mode)
+            residual = bank.forward(model, rows, mode, step % 4 if rotate else 0)
             mask = labels.mask[idx]
             error = (residual - labels.target[idx]).square()
             loss = ((error * mask).sum((2, 3)) / mask.sum((2, 3))).mean()
@@ -135,6 +145,8 @@ def train(
             step += 1
             with torch.no_grad():
                 torch._foreach_lerp_(tracked, live, max(0.015, 2 / (step + 1)))
+        for averaged, current in zip(ema.buffers(), model.buffers(), strict=True):
+            averaged.copy_(current)
         metrics = bank.validation(ema, labels, mode)
         score = metrics.mean().item()
         reduction = 100 * (1 - score / labels.reference.mean().item())
@@ -179,6 +191,8 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=128)
     parser.add_argument("--lr", type=float, default=0.002)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--rotate", action="store_true")
+    parser.add_argument("--network", choices=ARCHITECTURES, default="multiscale")
     parser.add_argument("--families", nargs="+", default=DEFAULT)
     parser.add_argument("--mode", choices=("control", "fixes", "observed"), default="observed")
     parser.add_argument("--operators", action=argparse.BooleanOptionalAction, default=True)

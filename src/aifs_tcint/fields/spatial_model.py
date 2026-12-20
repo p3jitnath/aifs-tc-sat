@@ -176,3 +176,85 @@ def local_operators(fields: torch.Tensor, scales: torch.Tensor) -> torch.Tensor:
         for k in (3, 7)
     ]
     return torch.stack([east, north, *means], 1) / scales
+
+
+class LocalFilter(nn.Module):
+    """Predict local weather increments without normalizing across each storm.
+
+    Parameters
+    ----------
+    channels, context : int
+        Widths of the image and scalar inputs.
+    width : int, optional
+        Number of hidden filters.
+    dropout : float, optional
+        Probability of temporarily dropping a filter during fitting.
+    depth : int, optional
+        Number of pairs of spatial convolutions.
+    operators : bool, optional
+        Learn local adjustments of gradients and smoothing.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        context: int,
+        width: int = 64,
+        dropout: float = 0.1,
+        depth: int = 2,
+        operators: bool = True,
+    ):
+        """Share a compact spatial filter over the entire forecast."""
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv2d(channels, width, 1, bias=False), nn.BatchNorm2d(width)
+        )
+        self.scalar = nn.Sequential(
+            nn.Linear(context, width), nn.SiLU(), nn.Linear(width, width)
+        )
+        self.blocks = nn.ModuleList(
+            nn.Sequential(
+                nn.SiLU(),
+                nn.Conv2d(width, width, 3, padding=1, bias=False),
+                nn.BatchNorm2d(width),
+                nn.SiLU(),
+                nn.Dropout2d(dropout),
+                nn.Conv2d(width, width, 3, padding=1, bias=False),
+                nn.BatchNorm2d(width),
+            )
+            for _ in range(depth)
+        )
+        self.operators = operators
+        self.head = nn.Sequential(nn.SiLU(), nn.Conv2d(width, 140 if operators else 28, 1))
+        nn.init.zeros_(self.head[-1].weight)
+        nn.init.zeros_(self.head[-1].bias)
+
+    def forward(
+        self, planes: torch.Tensor, scalars: torch.Tensor, stencils: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """Estimate field corrections using local spatial features and issue context.
+
+        Parameters
+        ----------
+        planes, scalars : torch.Tensor
+            Aligned images and context vectors for the same forecast rows.
+        stencils : torch.Tensor, optional
+            Finite differences and filter increments in normalized units.
+
+        Returns
+        -------
+        torch.Tensor
+            Signed increments for the 28 physical fields.
+        """
+        state = self.stem(planes) + self.scalar(scalars)[:, :, None, None]
+        for block in self.blocks:
+            state = state + block(state)
+        output = self.head(state).float()
+        if not self.operators:
+            return output
+        if stencils is None:
+            raise ValueError("Local spatial differences are required")
+        return output[:, :28] + (output[:, 28:].unflatten(1, (4, 28)).tanh() * stencils).sum(1)
+
+
+ARCHITECTURES = {"multiscale": SpatialUNet, "local": LocalFilter}

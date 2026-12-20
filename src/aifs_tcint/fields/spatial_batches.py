@@ -7,6 +7,7 @@ import torch
 
 from .spatial_inputs import ForecastTiles
 from .spatial_model import local_operators
+from .spatial_rotation import Rotation
 from .spatial_updates import Observations
 
 
@@ -39,7 +40,6 @@ class IssuedForecasts:
         self.tiles = tiles
         self.observations = Observations(period, tiles) if observed else None
         self.inputs = tiles.features(families)
-        tiles.planes.clear()
         self.context = tiles.context
         self.sample = tiles._tensor(tiles.mapping)
         self.count = tiles._tensor(tiles.counts)
@@ -55,6 +55,8 @@ class IssuedForecasts:
                 self.stencils[sl] = local_operators(tiles.raw[sl], tiles.scales).clamp(-12, 12)
         self.channels = self.inputs.shape[1] + Observations.channels
         self.features = self.context.shape[1] + Observations.features
+        self.rotation = Rotation(tiles, families, self.channels, self.features)
+        tiles.planes.clear()
 
     def select(self, ids: torch.Tensor, quantile: torch.Tensor | float) -> torch.Tensor:
         """Draw issue rows from within each unique forecast.
@@ -73,7 +75,7 @@ class IssuedForecasts:
         """
         return self.order[self.start[ids] + (self.count[ids] * quantile).long()]
 
-    def forward(self, model, rows, mode):
+    def forward(self, model, rows, mode, turns=0):
         """Calculate a normalized residual without any verification inputs.
 
         Parameters
@@ -84,6 +86,8 @@ class IssuedForecasts:
             Query indices.
         mode : str
             Control, fixes or observed.
+        turns : int, optional
+            Counterclockwise quarter turns for rotational augmentation.
 
         Returns
         -------
@@ -99,13 +103,17 @@ class IssuedForecasts:
         else:
             raise ValueError("Observations were not loaded")
         planes = torch.cat((self.inputs[ids], images), dim=1)
-        planes = planes.contiguous(memory_format=torch.channels_last)
         scalars = torch.cat((self.context[ids], context), dim=1)
         stencils = self.stencils[ids] if self.stencils is not None else None
+        if turns:
+            planes, scalars, stencils = self.rotation.augment(planes, scalars, stencils, turns)
+        planes = planes.contiguous(memory_format=torch.channels_last)
         if planes.is_cuda:
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                return model(planes.bfloat16(), scalars, stencils)
-        return model(planes.float(), scalars, stencils)
+                residual = model(planes.bfloat16(), scalars, stencils)
+        else:
+            residual = model(planes.float(), scalars, stencils)
+        return self.rotation.restore(residual, turns) if turns else residual
 
     @torch.no_grad()
     def validation(self, model, labels, mode, batch=192):

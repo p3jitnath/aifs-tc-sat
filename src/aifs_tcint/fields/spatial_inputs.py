@@ -138,6 +138,7 @@ class ForecastTiles:
         self.steps = self._tensor(self.rows.patch_time_index.to_numpy(copy=True))
         with np.load(self.source / "predictors.npz") as values:
             self.centers = values["centers"][ids]
+            self.cycle = self._tensor(values["initial_index"][ids])
             positions = self.queries.groupby("sample_index", sort=True).as_of_time.idxmin()
             fixed = forecast_context(values["context"][positions])
         context = self._tensor(
@@ -217,6 +218,21 @@ class ForecastTiles:
             elif family == "anomaly":
                 anomaly = self.raw - self.raw.mean((2, 3), keepdim=True)
                 self.planes[family] = self._pack(anomaly / (3 * self.scales))
+            elif family == "vortex":
+                origin = self._tensor(np.load(self.source / "initial.npy")[:, :28])
+                self.planes[family] = self._pack(
+                    (self.raw - origin[self.cycle]) / (3 * self.scales)
+                )
+            elif family in ("prior1", "prior2", "prior3", "prior4"):
+                self.planes[family] = self._load(family)[self.cycle]
+            elif family == "position":
+                axis = torch.arange(32, device=self.device) - 15.5
+                x, y = torch.meshgrid(axis, axis, indexing="xy")
+                r = torch.sqrt(x * x + y * y)
+                geom = torch.stack(
+                    [x / 16, y / 16, r / 16, x / r, y / r, torch.exp(-r.square() / 32)]
+                )
+                self.planes[family] = self._pack(geom[None]).expand(len(self.ids), -1, -1, -1)
             elif family in ("start", "earlier", "end", "lagged"):
                 factor = {"start": 4, "earlier": 2, "end": 2, "lagged": 1}[family]
                 self.planes[family] = self._change(family, self.raw, factor)
@@ -227,9 +243,20 @@ class ForecastTiles:
                 self.planes[family] = change * self._load("start_mask")
             else:
                 raise ValueError(f"Unknown feature family {family}")
-        return torch.cat([self.planes[key] for key in families], dim=1).contiguous(
-            memory_format=torch.channels_last
+        # Pack once, including broadcast coordinate planes, to limit peak GPU memory.
+        channels = sum(self.planes[key].shape[1] for key in families)
+        combined = torch.empty(
+            (len(self.ids), channels, 32, 32),
+            device=self.device,
+            dtype=torch.float16,
+            memory_format=torch.channels_last,
         )
+        first = 0
+        for key in families:
+            plane = self.planes[key]
+            combined[:, first : first + plane.shape[1]].copy_(plane)
+            first += plane.shape[1]
+        return combined
 
 
 class Verification:
