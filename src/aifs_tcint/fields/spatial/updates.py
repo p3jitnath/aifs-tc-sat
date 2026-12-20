@@ -249,6 +249,37 @@ def cloud_change(current: torch.Tensor, previous: torch.Tensor) -> torch.Tensor:
     return torch.cat((2 * delta, mask), dim=1)
 
 
+def initial_snapshots(issues: pd.DataFrame) -> np.ndarray:
+    """Map each snapshot to observations at the start of its own AIFS run.
+
+    Parameters
+    ----------
+    issues : pandas.DataFrame
+        One row per snapshot, ordered as in the matched observation archive.
+
+    Returns
+    -------
+    numpy.ndarray
+        Initial snapshot positions. Every cycle must begin at zero elapsed time.
+    """
+    start = issues.anchor_lead_hours.eq(issues.lead_from_as_of_hours)
+    if issues.groupby("task_id").storm_id.nunique().ne(1).any():
+        raise ValueError("A cycle contains multiple storms")
+    cycles = pd.Index(issues.task_id[start])
+    if not cycles.is_unique:
+        raise ValueError("Ambiguous initial snapshot")
+    mapping = cycles.get_indexer(issues.task_id)
+    if (mapping < 0).any():
+        raise ValueError("Missing initial snapshot")
+    parent = np.flatnonzero(start)[mapping]
+    times = pd.to_datetime(issues.as_of_time, format="mixed", utc=True)
+    elapsed = (times.array - times.array[parent]).total_seconds() / 3600
+    expected = issues.anchor_lead_hours - issues.lead_from_as_of_hours
+    if (elapsed < 0).any() or not np.allclose(elapsed, expected, rtol=0, atol=1e-5):
+        raise ValueError("Snapshot time differs from the AIFS clock")
+    return parent
+
+
 class Observations:
     """Cache issue-specific images and fix features separately from spatial targets.
 
@@ -266,6 +297,9 @@ class Observations:
         Expose training-only revisions from later same-storm observations.
     evolution : bool, optional
         Represent the previous cloud map by its change to the current map.
+    hold_initial : bool, optional
+        Replay the issue clock while withholding every observation after
+        initialisation. Fix and satellite ages still advance normally.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
@@ -280,8 +314,11 @@ class Observations:
         prior_abi: bool = False,
         delays: bool = False,
         evolution: bool = False,
+        hold_initial: bool = False,
     ):
         """Join observations by snapshot identity and resample in storm coordinates."""
+        if hold_initial and (supplement or delays):
+            raise ValueError("Cannot augment a replay of initial observations")
         if prior_abi and not supplement:
             raise ValueError("A prior training image requires its current counterpart")
         if (supplement or delays) and period != "development":
@@ -319,11 +356,22 @@ class Observations:
             track = np.concatenate((track, track[anchor]))
             latest = latest[parent]
             step = np.concatenate((step, hours // 6))
+        if hold_initial:
+            parent = initial_snapshots(queries.iloc[first])
+            if np.any(step[parent] != 0) or np.any(context[parent, 102] != 0):
+                raise ValueError("Expected an initial operational fix at age zero")
+            np.testing.assert_array_equal(track, track[parent])
+            latest, step = latest[parent], step[parent]
+            elapsed = context[:, 97]
+            context = context[parent].copy()
+            context[:, 97] = elapsed
+            context[:, 102] = elapsed
         features = fix_features(track, latest, step, context[:, 102], context)
         self.fix = tiles._tensor(features)
         self.structure = tiles._pack(_fix_planes(tiles._tensor(latest).float(), self.fix))
         origin = pd.to_datetime(queries.as_of_time.iloc[first], utc=True, format="mixed")
-        origin = origin.iloc[parent]
+        if delays:
+            origin = origin.iloc[parent]
         expanded = records.iloc[parent]
         planes, descriptions = [], []
         for sensor in ("geo", "prior", "pmw", "sar"):

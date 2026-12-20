@@ -30,9 +30,11 @@ uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.spa
 
 The replay writes maps to `outputs/field-v2/replay/paired/test/fields.nc`. The [paired scores](reports/spatial-scores.json) include lead times, storm counts and uncertainty. The [earlier scores](reports/field-scores.json) cover the first field model.
 
-To reproduce the [exploratory peak-wind comparison](reports/peak-wind-scores.json) after verification, run
+After verification, run the [fixed-time replay](reports/observation-updates.json) and [exploratory peak-wind comparison](reports/peak-wind-scores.json). With issue time fixed on 1,974 matched forecasts, new observations cut error by 0.43% compared with retaining the initial observations.
 
 ```sh
+uv run python -m aifs_tcint.fields.spatial.freshness development
+uv run python -m aifs_tcint.fields.spatial.freshness test
 uv run python -m aifs_tcint.fields.spatial.peak_wind --exploratory
 ```
 
