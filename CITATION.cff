@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Please cite the AIFS-TCSAT paper when using this software."
+title: AIFS-TCSAT
+type: software
+authors:
+  - family-names: Nath
+    given-names: Pritthijit
+repository-code: "https://github.com/p3jitnath/aifs-tc-sat"
+license: MIT
+preferred-citation:
+  type: preprint
+  title: "AIFS-TCSAT: Causal Forecast Corrections from Intermittent Satellite Observations"
+  authors:
+    - family-names: Nath
+      given-names: Pritthijit
+  year: 2026
+  doi: "10.48550/arXiv.2611.36626"
+  url: "https://arxiv.org/abs/2611.36626"

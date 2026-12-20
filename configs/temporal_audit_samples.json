@@ -1,0 +1,45 @@
+{
+  "selection_note": "Small explicit temporal-provenance sample: three GEO product families, three PMW sensor families, one usable SAR OWV product, and one derived SAR exclusion.",
+  "samples": [
+    {
+      "label": "goes-east-abi",
+      "modality": "geo",
+      "uri": "goes-east/AL172017/20171008210040_AL172017_[+30.402deg_-40.099deg]_512_patch.nc"
+    },
+    {
+      "label": "goes-west-abi",
+      "modality": "geo",
+      "uri": "goes-west/EP082023/20230817100022_EP082023_[+11.995deg_-154.707deg]_512_patch.nc"
+    },
+    {
+      "label": "himawari-ahi",
+      "modality": "geo",
+      "uri": "himawari/WP022022/20220414100000_WP022022_[+22.246deg_+138.889deg]_512_patch.nc"
+    },
+    {
+      "label": "pmw-amsr2",
+      "modality": "pmw",
+      "uri": "tc-primed/EP082023/TCPRIMED_v01r01-final_EP082023_AMSR2_GCOMW1_059807_20230815113903.nc"
+    },
+    {
+      "label": "pmw-gmi",
+      "modality": "pmw",
+      "uri": "tc-primed/EP082023/TCPRIMED_v01r01-final_EP082023_GMI_GPM_053771_20230816005148.nc"
+    },
+    {
+      "label": "pmw-ssmis",
+      "modality": "pmw",
+      "uri": "tc-primed/EP082023/TCPRIMED_v01r01-final_EP082023_SSMIS_F16_102324_20230817160747.nc"
+    },
+    {
+      "label": "sar-owi-cm",
+      "modality": "sar",
+      "uri": "cyclobs/l2-sar-ovw/WP022022/rs2-scwa-owi-cm-20220414t090200-20220414t090423-00003-xxxxx_ll_gd.nc"
+    },
+    {
+      "label": "sar-owi-ca-derived-exclusion",
+      "modality": "sar",
+      "uri": "cyclobs/l2-sar-fix/EP082023/rcm2-sclna-owi-ca-20230815t153814-20230815t153931-00003-xxxxx_sw_ep082023_cyclone_gd.nc"
+    }
+  ]
+}

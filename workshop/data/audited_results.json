@@ -1,0 +1,49 @@
+{
+  "scope": "retrospective_storm_disjoint_2023_only",
+  "training_seed": 42,
+  "sources": {
+    "baseline_diagnostics_sha256": "38144d0e259678f2c182b64291e9fb36f630665dd398dfdd167f745dd3ccf98a",
+    "updater_diagnostics_sha256": "5b1ef8a86aba19a71420c59889884bccc2b898833b93788744f62cc01e03b080",
+    "updater_predictions_sha256": "ed26360f0e4479ad0c7533ed013d11e8180a8ff564c3d59847b30bf533024ab8",
+    "fold_protocol_sha256": "ceb4a25e214e8d521e0e3aaffe33dcd6663adbe559c1b17c5332debc9ac7a899"
+  },
+  "population": {"storms": 30, "matched_forecasts": 30909, "forecast_tasks": 236, "ri_positive_storms": 7, "satellite_event_fraction": 0.9917176227},
+  "anchor_construction": {"predictions": 1154, "raw_aifs_wind_mae_kt": 13.963, "clean_room_aifs_tc_wind_mae_kt": 10.232},
+  "overall": {
+    "aifs_tc": {"wind_mae_kt": 10.0443943374, "pressure_mae_hpa": 6.4777373314, "ri_brier": 0.0766685898, "ri_positive_wind_mae_kt": 14.4845331202},
+    "fix_only": {"wind_mae_kt": 9.9265218529, "pressure_mae_hpa": 6.4809120477, "ri_brier": 0.0745811801, "ri_positive_wind_mae_kt": 14.0935828455},
+    "full": {"wind_mae_kt": 9.4102193045, "pressure_mae_hpa": 6.6286507672, "ri_brier": 0.0836938901, "ri_positive_wind_mae_kt": 13.5895811969}
+  },
+  "overall_ci_95": {
+    "method": "10000 whole-storm bootstrap replicates stratified by outer fold and basin, seed 20260804",
+    "aifs_tc": {"wind_mae_kt": [7.2738758459, 13.2285480855], "pressure_mae_hpa": [4.3843049853, 8.8767202171], "ri_brier": [0.0208698919, 0.1448594251], "ri_positive_wind_mae_kt": [7.6514770399, 21.5238509521]},
+    "fix_only": {"wind_mae_kt": [7.1854431491, 13.0659608722], "pressure_mae_hpa": [4.3856119315, 8.8792398912], "ri_brier": [0.0296115806, 0.1257872411], "ri_positive_wind_mae_kt": [7.2574195994, 21.1494871478]},
+    "full": {"wind_mae_kt": [6.8258459381, 12.3881760106], "pressure_mae_hpa": [4.5787669553, 8.9643449750], "ri_brier": [0.0278772355, 0.1517390962], "ri_positive_wind_mae_kt": [6.7575001029, 20.4900518760]}
+  },
+  "full_minus_fix_only": {
+    "wind_mae_kt": [-0.5163025485, -0.8668056076, -0.1750381904],
+    "pressure_mae_hpa": [0.1477387195, -0.0470031802, 0.3390491952],
+    "ri_brier": [0.0091127100, -0.0094813727, 0.0307950144],
+    "ri_positive_wind_mae_kt": [-0.5040016486, -1.5454125521, 0.4317041457]
+  },
+  "by_lead_hours": {
+    "6-12": {"rows": 12897, "aifs_tc_wind_mae_kt": 9.7724903162, "fix_only_wind_mae_kt": 9.6094107624, "full_wind_mae_kt": 9.2027953300, "aifs_tc_ri_wind_mae_kt": 13.1658935600, "fix_only_ri_wind_mae_kt": 12.8078618875, "full_ri_wind_mae_kt": 12.3655837636},
+    "12-18": {"rows": 10360, "aifs_tc_wind_mae_kt": 10.1234804911, "fix_only_wind_mae_kt": 10.0263189319, "full_wind_mae_kt": 9.3409469010, "aifs_tc_ri_wind_mae_kt": 19.1024560338, "fix_only_ri_wind_mae_kt": 18.4374266888, "full_ri_wind_mae_kt": 17.9536365813},
+    "18-24": {"rows": 7652, "aifs_tc_wind_mae_kt": 10.4457106627, "fix_only_wind_mae_kt": 10.4457106627, "full_wind_mae_kt": 9.8367152827, "aifs_tc_ri_wind_mae_kt": 17.6822552717, "fix_only_ri_wind_mae_kt": 17.6822552717, "full_ri_wind_mae_kt": 16.7682911108}
+  },
+  "by_lead_ci_95": {
+    "method": "10000 whole-storm bootstrap replicates stratified by outer fold and basin; seeds 20260901-20260903",
+    "6-12": {
+      "aifs_tc_wind_mae_kt": [7.0858494947, 12.9743457857], "fix_only_wind_mae_kt": [6.9437532975, 12.7700531766], "full_wind_mae_kt": [6.6987753500, 12.1530772437],
+      "aifs_tc_ri_wind_mae_kt": [7.1312133904, 19.2185674933], "fix_only_ri_wind_mae_kt": [6.8729271811, 18.8536218873], "full_ri_wind_mae_kt": [6.5643268328, 18.0746663522]
+    },
+    "12-18": {
+      "aifs_tc_wind_mae_kt": [7.2912886942, 13.3474258282], "fix_only_wind_mae_kt": [7.2369889385, 13.2077098222], "full_wind_mae_kt": [6.6946812033, 12.3925419131],
+      "aifs_tc_ri_wind_mae_kt": [8.1958783101, 31.1578583000], "fix_only_ri_wind_mae_kt": [7.8300478087, 30.6283828769], "full_ri_wind_mae_kt": [6.4537973588, 29.6312626190]
+    },
+    "18-24": {
+      "aifs_tc_wind_mae_kt": [7.4997337109, 13.8575093736], "fix_only_wind_mae_kt": [7.4997337109, 13.8575093736], "full_wind_mae_kt": [7.0232571593, 13.0956917584],
+      "aifs_tc_ri_wind_mae_kt": [9.1242976957, 28.6669340000], "fix_only_ri_wind_mae_kt": [9.1242976957, 28.6669340000], "full_ri_wind_mae_kt": [7.4832777738, 29.5085602222]
+    }
+  }
+}

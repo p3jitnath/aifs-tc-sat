@@ -1,0 +1,43 @@
+# One real AIFS-only TempestExtremes run for the Session 44 pilot output.
+# The 12-hour minimum and one-sample thresholds preserve the TCBench criteria
+# while allowing validation of this deliberately short 24-hour pilot.
+
+forecast:
+  path: outputs/aifs-pilots/2023-one-initialization/aifs_forecast.nc
+  sha256: 8272dc55bb6bc73ab7160e39dd91a0e209f3e681430f3b302672c16bbff6f9be
+  required_fields: [msl, u_850, v_850, z_850, z_300, z_500]
+
+tempest_extremes:
+  release: v2.4.2
+  source_uri: https://github.com/ClimateGlobalChange/tempestextremes/archive/refs/tags/v2.4.2.tar.gz
+  source_revision: 02aabcaf375dc48b13b95fdc66af105435a32229
+  source_archive_sha256: a370faadfe3958ed0db7bfab8ca0fcd50bbc91b11aeba3dff8728d0fb0f94267
+  detect_executable: runtime/tempestextremes-v2.4.2-arm64/bin/DetectNodes
+  stitch_executable: runtime/tempestextremes-v2.4.2-arm64/bin/StitchNodes
+
+grid:
+  latitude: latitude
+  longitude: longitude
+
+detect:
+  searchbymin: msl
+  closedcontourcmd: msl,200.0,6.5,0;_DIFF(z_300,z_500),-58.8,5.5,1.0
+  mergedist: 6.0
+  outputcmd: msl,min,0;_VECMAG(u_850,v_850),max,2;z_850,max,0
+  latname: latitude
+  lonname: longitude
+  out_header: true
+  verbosity: 0
+
+stitch:
+  in_fmt: lon,lat,msl,wind,z_850
+  range: 8.0
+  mintime: 12h
+  maxgap: 3
+  threshold: wind,>=,10,1;lat,<=,50,1;lat,>=,-50,1
+  caltype: standard
+  out_file_format: csv
+
+causal_episode:
+  promotion: outputs/operational-fixes/20260809T034951063130Z/promotion
+  checkpoints: [0, 3, 6, 12, 24]

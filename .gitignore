@@ -1,0 +1,51 @@
+# Python and development tools
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+.cache/
+.pytest_cache/
+.pytest_tmp/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage*
+htmlcov/
+coverage.xml
+*.log
+/core
+/core.*
+/.scratch/
+
+# Credentials and machine-local settings
+.env
+.env.*
+!.env.example
+.cdsapi*
+.mosdac-api
+.earth-data
+.pypirc
+/AGENTS.md
+/project_context.md
+/.opencode-*/
+/.tmp-session*/
+
+# Local inputs, build tools and experiment outputs
+/data/
+/downloads/
+/outputs/
+/weights/
+/logs/
+/runtime/
+/ncar-wrf/
+/fonts/
+
+# Independent manuscript repositories
+/paper/
+/paper-ext/
+.texmf/

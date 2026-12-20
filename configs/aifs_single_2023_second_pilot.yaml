@@ -1,0 +1,22 @@
+# Second real 2023 AIFS-Single v1.0 initialization for the controlled expansion.
+# The date is selected from the existing NHC CARQ cycle index only; no storm
+# center, target, or best-track value is consumed by this configuration.
+
+checkpoint: downloads/aifs-single-1.0/aifs-single-mse-1.0.ckpt
+date: "2023-05-31T18:00"
+lead_time: 24
+device: cuda
+
+input:
+  cds:
+    dataset:
+      levtype:
+        pl: reanalysis-era5-pressure-levels
+        sfc: reanalysis-era5-single-levels
+    product_type: reanalysis
+
+output:
+  netcdf:
+    path: outputs/aifs-pilots/2023-second-initialization/aifs_forecast.nc
+    output_frequency: 6h
+    write_initial_state: true

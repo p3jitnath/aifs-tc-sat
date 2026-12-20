@@ -1,0 +1,307 @@
+{
+  "counts": {
+    "patch_tasks": 236,
+    "ri_nonpositive_storms": 15,
+    "ri_positive_storms": 15,
+    "storms": 30,
+    "storms_by_basin": {
+      "EP": 17,
+      "NA": 13
+    },
+    "storms_by_fold": {
+      "0": 6,
+      "1": 6,
+      "2": 6,
+      "3": 6,
+      "4": 6
+    }
+  },
+  "fold_count": 5,
+  "leakage_boundary": {
+    "complete_storms_indivisible": true,
+    "external_test_claim": false,
+    "ri_used_only_for_storm_level_stratification": true,
+    "target_values_used_as_predictors": false
+  },
+  "outer_protocols": [
+    {
+      "fit_folds": [
+        2,
+        3,
+        4
+      ],
+      "outer_test_fold": 0,
+      "validation_calibration_fold": 1
+    },
+    {
+      "fit_folds": [
+        0,
+        3,
+        4
+      ],
+      "outer_test_fold": 1,
+      "validation_calibration_fold": 2
+    },
+    {
+      "fit_folds": [
+        0,
+        1,
+        4
+      ],
+      "outer_test_fold": 2,
+      "validation_calibration_fold": 3
+    },
+    {
+      "fit_folds": [
+        0,
+        1,
+        2
+      ],
+      "outer_test_fold": 3,
+      "validation_calibration_fold": 4
+    },
+    {
+      "fit_folds": [
+        1,
+        2,
+        3
+      ],
+      "outer_test_fold": 4,
+      "validation_calibration_fold": 0
+    }
+  ],
+  "rows": [
+    {
+      "basin": "NA",
+      "outer_fold": 3,
+      "patch_tasks": 4,
+      "ri_occurrence": false,
+      "storm_id": "AL012023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 2,
+      "patch_tasks": 3,
+      "ri_occurrence": false,
+      "storm_id": "AL022023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 2,
+      "patch_tasks": 10,
+      "ri_occurrence": false,
+      "storm_id": "AL032023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 4,
+      "patch_tasks": 9,
+      "ri_occurrence": false,
+      "storm_id": "AL042023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 1,
+      "patch_tasks": 24,
+      "ri_occurrence": false,
+      "storm_id": "AL052023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 1,
+      "patch_tasks": 4,
+      "ri_occurrence": true,
+      "storm_id": "AL082023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 3,
+      "patch_tasks": 4,
+      "ri_occurrence": true,
+      "storm_id": "AL102023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 2,
+      "patch_tasks": 8,
+      "ri_occurrence": true,
+      "storm_id": "AL132023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 4,
+      "patch_tasks": 6,
+      "ri_occurrence": false,
+      "storm_id": "AL142023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 3,
+      "patch_tasks": 10,
+      "ri_occurrence": false,
+      "storm_id": "AL152023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 0,
+      "patch_tasks": 11,
+      "ri_occurrence": false,
+      "storm_id": "AL172023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 0,
+      "patch_tasks": 8,
+      "ri_occurrence": false,
+      "storm_id": "AL182023"
+    },
+    {
+      "basin": "NA",
+      "outer_fold": 4,
+      "patch_tasks": 4,
+      "ri_occurrence": true,
+      "storm_id": "AL202023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 2,
+      "patch_tasks": 6,
+      "ri_occurrence": true,
+      "storm_id": "EP012023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 3,
+      "patch_tasks": 18,
+      "ri_occurrence": true,
+      "storm_id": "EP032023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 4,
+      "patch_tasks": 2,
+      "ri_occurrence": false,
+      "storm_id": "EP042023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 1,
+      "patch_tasks": 32,
+      "ri_occurrence": true,
+      "storm_id": "EP052023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 0,
+      "patch_tasks": 10,
+      "ri_occurrence": true,
+      "storm_id": "EP062023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 3,
+      "patch_tasks": 7,
+      "ri_occurrence": true,
+      "storm_id": "EP072023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 0,
+      "patch_tasks": 7,
+      "ri_occurrence": false,
+      "storm_id": "EP082023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 1,
+      "patch_tasks": 3,
+      "ri_occurrence": true,
+      "storm_id": "EP092023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 0,
+      "patch_tasks": 4,
+      "ri_occurrence": false,
+      "storm_id": "EP102023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 0,
+      "patch_tasks": 6,
+      "ri_occurrence": true,
+      "storm_id": "EP112023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 1,
+      "patch_tasks": 2,
+      "ri_occurrence": false,
+      "storm_id": "EP122023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 3,
+      "patch_tasks": 8,
+      "ri_occurrence": false,
+      "storm_id": "EP132023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 4,
+      "patch_tasks": 4,
+      "ri_occurrence": true,
+      "storm_id": "EP152023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 2,
+      "patch_tasks": 1,
+      "ri_occurrence": true,
+      "storm_id": "EP162023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 1,
+      "patch_tasks": 1,
+      "ri_occurrence": true,
+      "storm_id": "EP172023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 4,
+      "patch_tasks": 3,
+      "ri_occurrence": true,
+      "storm_id": "EP182023"
+    },
+    {
+      "basin": "EP",
+      "outer_fold": 2,
+      "patch_tasks": 17,
+      "ri_occurrence": false,
+      "storm_id": "EP192023"
+    }
+  ],
+  "schema": "aifs_tcint.storm_folds_2023.v2",
+  "seed": 20260804,
+  "sources": {
+    "split_csv": {
+      "sha256": "90c1bcf6b7903f756ceeb422b461d3946c3e15f99a835cb87c35cd678699475d",
+      "uri": "outputs/splits/20260808T165232Z/splits.csv"
+    },
+    "target_csv": {
+      "role": "stratification_and_verification_only",
+      "sha256": "9e411ef55cdc63122213224c8d6cefaa50e4eebb0cc64d56b5ba37d912ae7185",
+      "uri": "outputs/targets/20260808T194138506339Z/targets.csv"
+    },
+    "worklist": {
+      "sha256": "52e86f69df7ac22d979af0f7f8483556539691344d27f5cf850e31a7755160a5",
+      "uri": "outputs/expansion/2023-omitted-cyclones-v1/unified-worklist-v1.json"
+    }
+  },
+  "stratification": [
+    "basin",
+    "storm_level_ri_occurrence"
+  ],
+  "year": 2023
+}
