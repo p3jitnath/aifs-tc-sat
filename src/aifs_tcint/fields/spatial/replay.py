@@ -339,9 +339,11 @@ def physical_grid(raw, increment, scales):
     """
     values = raw + increment * scales
     moisture = [4, 9, 14, 19, 26]
-    values[:, moisture] = values[:, moisture].clamp_min(0)
-    values[:, 25] = torch.minimum(values[:, 25], values[:, 24])
-    return values
+    # Keep the pre-projection values available to the training gradient.
+    projected = values.clone()
+    projected[:, moisture] = values[:, moisture].clamp_min(0)
+    projected[:, 25] = torch.minimum(values[:, 25], values[:, 24])
+    return projected
 
 
 @torch.inference_mode()

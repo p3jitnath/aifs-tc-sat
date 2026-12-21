@@ -1,0 +1,88 @@
+"""Reconstruct the fixed AIFS-only control for a second-stage observation update."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from ...paths import confine
+from ..field_archive import digest
+from ..field_replay import masked_errors
+from ..spatial.freshness import PRIMARY
+from ..spatial.replay import PairedEnsemble, physical_grid
+
+OUT = Path("outputs/field-v3")
+
+
+@torch.inference_mode()
+def reference(period: str, device: str = "cuda") -> None:
+    """Cache a single issue-independent control per AIFS forecast.
+
+    Parameters
+    ----------
+    period : str
+        Development includes 2016–2022 fitting and 2023 calibration storms.
+        Test contains the 2024–2025 retrospective evaluation.
+    device : str, optional
+        PyTorch device supporting the archived models.
+
+    Notes
+    -----
+    Feature construction has no access to verifying analyses. After inference
+    the reconstructed control must reproduce the earlier per-field errors.
+    """
+    if period not in ("development", "test"):
+        raise ValueError("Unknown period")
+    folder = confine(PRIMARY / period, must_exist=True)
+    output = confine(OUT / period)
+    output.mkdir(parents=True, exist_ok=True)
+    source = confine(PRIMARY / "freeze.json", must_exist=True)
+    score = json.loads((folder / "scores.json").read_text())
+    if (
+        digest(source) != score["freeze_sha256"]
+        or digest(folder / "field_errors.npz") != score["errors_sha256"]
+    ):
+        raise ValueError("Unexpected frozen archive")
+    spec = json.loads(source.read_text())
+    run = PairedEnsemble(period, spec["pairs"], device)
+    if run.audit != spec["pairs"]:
+        raise ValueError("The reference network differs from the frozen weights")
+    coefficients = torch.tensor(spec["calibration"]["control"]["coefficients"], device=device)
+    output_fields = torch.empty_like(run.tiles.raw)
+    evaluated = torch.unique(run.bank.sample[run.rows])
+    fitting = torch.where(run.tiles.fit)[0]
+    if len(fitting) + len(evaluated) != len(output_fields):
+        raise ValueError("Unexpected number of forecasts in the archive")
+    for ids in (fitting, evaluated):
+        if not len(ids):
+            continue
+        print("Control forecasts", len(ids), flush=True)
+        for batch in ids.split(192):
+            rows = run.bank.select(batch, 0.0)
+            prediction = run._mean(rows, "control")
+            terms = run.terms(rows, "control", prediction)
+            residual = (terms * coefficients[None, :, :, None, None]).sum(2)
+            output_fields[batch] = physical_grid(
+                run.tiles.raw[batch], residual, run.tiles.scales
+            )
+    if not torch.isfinite(output_fields).all():
+        raise ValueError("Non-finite control")
+    errors = masked_errors(output_fields, run.labels.truth, run.labels.mask).cpu().numpy()
+    with np.load(folder / "field_errors.npz") as original:
+        for key in ("snapshot_id", "sample_id"):
+            np.testing.assert_array_equal(run.frame[key], original[key])
+        indices = run.bank.sample[run.rows].cpu().numpy()
+        np.testing.assert_allclose(errors[indices], original["control"], rtol=2e-5, atol=1e-18)
+    path = output / "control.npy"
+    temporary = path.with_suffix(".pending.npy")
+    np.save(temporary, output_fields.cpu().numpy())
+    temporary.replace(path)
+    print("Verified", period, digest(path), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("period", choices=("development", "test"))
+    reference(parser.parse_args().period)
