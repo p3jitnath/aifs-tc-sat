@@ -63,7 +63,13 @@ def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
     """Zero absent observation blocks and preserve the original forecast."""
     fixes = _forecasts()
     frame = pd.DataFrame(
-        dict(sample_id=[7, 11], age=[6, 6], anchor_lead_hours=[12, 12], issued=[5, 6])
+        dict(
+            sample_id=[7, 11],
+            age=[6, 6],
+            anchor_lead_hours=[12, 12],
+            issued=[5, 6],
+            initial=[-1, 0],
+        )
     )
     issues = pd.DataFrame(dict(middle=[-1, 0], step=[1, 1]))
     monkeypatch.setattr(features, "scenes", lambda *args: (frame, np.arange(2), issues))
@@ -76,6 +82,8 @@ def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
     np.save(folder / "dmw-update.npy", np.zeros((2, 32, 32, 32)))
     infrared = np.ones((2, 16, 32, 32))
     infrared[1, 9] = 0.01
+    np.save(folder / "dmw-initial.npy", np.ones((2, 32, 32, 32)))
+    np.save(folder / "abi-initial.npy", np.ones_like(infrared))
     np.save(folder / "abi-update.npy", infrared)
     np.save(folder / "abi-prior.npy", np.zeros_like(infrared))
     raw = torch.ones(2, 28, 32, 32)
@@ -83,7 +91,8 @@ def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
         frame, "development", "archived", raw, torch.zeros(1), torch.ones(1)
     )
     assert packed.boundary == 224
-    assert packed.maps.shape == (2, 296, 32, 32)
+    assert packed.maps.shape == (2, 360, 32, 32)
+    assert packed.maps[:, -48:].eq(1).all()
     assert packed.coverage.infrared.tolist() == [True, False]
     assert not packed.maps[1, : packed.boundary].count_nonzero()
     assert not packed.maps[0, 224:260].count_nonzero()

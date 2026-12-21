@@ -174,6 +174,19 @@ def _scene_indices(frame, period, scheduled):
     return keys[index], issues
 
 
+def _initial_scenes(frame, period, device):
+    """Read the same initial satellite planes in the held and fresh forecasts."""
+    archive, keys, _ = scenes(period, False)
+    rows = pd.Index(archive.sample_id).get_indexer(frame.sample_id)
+    if (rows < 0).any() or not np.array_equal(frame.initial, archive.initial.iloc[rows]):
+        raise ValueError("Incompatible initial observations")
+    initial = []
+    for sensor in ("dmw", "abi"):
+        values = np.load(confine(OUT / period / f"{sensor}-initial.npy"), mmap_mode="r")
+        initial.append(torch.tensor(values[keys[rows]], device=device, dtype=torch.bfloat16))
+    return torch.cat(initial, dim=1)
+
+
 def build(frame, period, clock, raw, mean, std, history=True):
     """Align observations, forecast context and the original trajectory.
 
@@ -282,6 +295,10 @@ def build(frame, period, clock, raw, mean, std, history=True):
             )
         )
     )
+    radii = start[:, 10:].reshape(-1, 3, 4).mean(2)
+    cyclone = (fixes.track[:, 0, 1:] - [20, 60, 990]) / [15, 35, 25]
+    add(tensor(np.column_stack([start[:, :10], radii, cyclone])), (0, 2, 8))
+    add(_initial_scenes(frame, period, device), range(0, 32, 4))
     maps = torch.cat(parts, dim=1).contiguous(memory_format=torch.channels_last)
     if not torch.isfinite(maps).all():
         raise ValueError("Invalid observation input")
