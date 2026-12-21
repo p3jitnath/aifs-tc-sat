@@ -2,9 +2,16 @@
 
 ## Overview
 
-AIFS-TCSAT revises tropical cyclone forecasts as operational fixes and satellite observations arrive. It updates 28 fields on a 32 × 32 grid and estimates the probability of rapid intensification. Reissues cover 6–24 hours ahead. The replay treats satellite scans as available when acquisition ends.
+AIFS-TCSAT updates 28 AIFS weather fields on a 32 × 32 grid around each tropical cyclone. It uses operational fixes, GOES infrared imagery and satellite winds to move and reshape forecast features. A separate model estimates the probability of rapid intensification.
 
-The spatial model trained on 192 cyclones (2016–2022) and used 2023 for calibration. On 51 cyclones with matching analyses (2024–2025), full-grid mean squared error fell 8.43% against raw AIFS after normalising each field. The AIFS-only control achieved 8.47%. The revised maps smoothed peak winds during rapid intensification.
+Training used 8,591 forecasts from 186 cyclones (2016–2022). Calibration used 28 cyclones (2023). The [retrospective replay](reports/refresh-scores.json) matched 1,974 forecasts from 50 cyclones (2024–2025) to later AIFS analyses. Normalised mean squared error (MSE) weights each cyclone equally.
+
+| Reissue schedule | MSE reduction vs raw AIFS | MSE reduction vs initial observations held |
+| --- | ---: | ---: |
+| Original issue times | 9.59% | 1.54% |
+| Six hours before validity | 14.83% | 7.20% |
+
+The six-hour schedule allowed later observations on longer forecasts. The 95% cyclone bootstrap interval for the 7.20% reduction was 5.34–9.01%. On forecasts followed by rapid intensification, field error fell 8.01% relative to holding initial observations. Event probabilities showed no clear improvement.
 
 ## Setup
 
@@ -22,23 +29,17 @@ Tests that require the local forecast or observation archives skip when those fi
 
 The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) reproduces the 2023 results and both figures for 30 cyclones from the released scores. The original prediction archive supports a separate check of all 30,909 matched forecasts.
 
-For the multiyear study, follow the stages listed by `uv run python -m aifs_tcint.fields --help`, then `uv run python -m aifs_tcint.fields.spatial --help`. Both require local archives. To build the historical NOAA training images, run
+The field experiments need a GPU and local AIFS, observation and verification archives. Follow `uv run python -m aifs_tcint.fields --help`, then `uv run python -m aifs_tcint.fields.spatial --help`. Add `--with h5py==3.16.0 --with urllib3==2.8.1` after `uv run` for the `images` stage. The reissue stages follow.
 
 ```sh
-uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.spatial images
+uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.refresh prepare
+uv run python -m aifs_tcint.fields.refresh fit
+uv run python -m aifs_tcint.fields.refresh freeze
+uv run python -m aifs_tcint.fields.refresh replay development
+uv run python -m aifs_tcint.fields.refresh replay test --export
 ```
 
-The replay writes maps to `outputs/field-v2/replay/paired/test/fields.nc`. The [paired scores](reports/spatial-scores.json) include lead times, storm counts and uncertainty. The [earlier scores](reports/field-scores.json) cover the first field model.
-
-After verification, run the [fixed-time replay](reports/observation-updates.json) and [exploratory peak-wind comparison](reports/peak-wind-scores.json). With issue time fixed on 1,974 matched forecasts, new observations cut error by 0.43% compared with retaining the initial observations.
-
-```sh
-uv run python -m aifs_tcint.fields.spatial.freshness development
-uv run python -m aifs_tcint.fields.spatial.freshness test
-uv run python -m aifs_tcint.fields.spatial.peak_wind --exploratory
-```
-
-Match `outputs/field-v2/peak-wind/test/wind_updates.npz` to the original maps by `snapshot_id` and `sample_id`. Add `du` and `dv` to `10u` and `10v` in m/s. The 2024–2025 results motivated this adjustment, so it needs independent validation.
+Maps and probabilities go to `outputs/field-v3/replay/test/`. Run `aifs_tcint.fields.refresh losses`, `aifs_tcint.fields.refresh.latency` and `aifs_tcint.fields.refresh.summary` with `uv run python -m` to rebuild the [score report](reports/refresh-scores.json). The [earlier comparison](reports/observation-updates.json) used the original issue times.
 
 ## Citation
 
