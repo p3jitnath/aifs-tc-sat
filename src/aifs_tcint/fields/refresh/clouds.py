@@ -82,7 +82,7 @@ def brightness(image):
     return torch.stack(values, 1).clamp(-5, 5)
 
 
-def prepare(period, scheduled=False):
+def prepare(period, scheduled=False, history=False):
     """Save initial and reissue cloud scenes on the co-moving AIFS grid.
 
     Parameters
@@ -91,12 +91,14 @@ def prepare(period, scheduled=False):
         Development or test archive.
     scheduled : bool, optional
         Prepare the independent six-hour remaining-lead experiment.
+    history : bool, optional
+        Also align the preceding thermal scan for the history experiment.
     """
     _, _, issues = scenes(period, scheduled)
     folder = confine(OUT / period / "scheduled" if scheduled else OUT / period)
     folder.mkdir(exist_ok=True, parents=True)
     for fresh, key in ((False, "initial"), (True, "update"), (True, "prior")):
-        if scheduled and not fresh:
+        if (scheduled and not fresh) or (key == "prior" and not history):
             continue
         values = torch.zeros(len(issues), 16, 32, 32)
         ids, images, offsets = [], [], []
@@ -120,5 +122,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("period", choices=["development", "test"])
     parser.add_argument("--scheduled", action="store_true")
+    parser.add_argument("--history", action="store_true")
     args = parser.parse_args()
-    prepare(args.period, args.scheduled)
+    prepare(args.period, args.scheduled, args.history)

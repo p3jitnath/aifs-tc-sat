@@ -233,7 +233,7 @@ def profiles(weather, initial_scenes):
     )
 
 
-def build(frame, period, clock, raw, mean, std, history=True):
+def build(frame, period, clock, raw, mean, std, history=False):
     """Align observations, forecast context and the original trajectory.
 
     Parameters

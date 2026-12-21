@@ -59,7 +59,8 @@ def test_shifted_issue_is_rejected(monkeypatch):
         features._scene_indices(frame.assign(issued=120), "development", True)
 
 
-def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
+@pytest.mark.parametrize("history,boundary", [(False, 192), (True, 224)])
+def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch, history, boundary):
     """Zero absent observation blocks and preserve the original forecast."""
     fixes = _forecasts()
     frame = pd.DataFrame(
@@ -85,18 +86,20 @@ def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
     np.save(folder / "dmw-initial.npy", np.ones((2, 32, 32, 32)))
     np.save(folder / "abi-initial.npy", np.ones_like(infrared))
     np.save(folder / "abi-update.npy", infrared)
-    np.save(folder / "abi-prior.npy", np.zeros_like(infrared))
+    if history:
+        np.save(folder / "abi-prior.npy", np.zeros_like(infrared))
     raw = torch.ones(2, 28, 32, 32)
     packed = features.build(
-        frame, "development", "archived", raw, torch.zeros(1), torch.ones(1)
+        frame, "development", "archived", raw, torch.zeros(1), torch.ones(1), history=history
     )
-    assert packed.boundary == 224
-    assert packed.maps.shape == (2, 360, 32, 32)
+    assert packed.boundary == boundary
+    assert packed.maps.shape == (2, boundary + 136, 32, 32)
     assert packed.maps[:, -48:].eq(1).all()
     assert packed.coverage.infrared.tolist() == [True, False]
     assert not packed.maps[1, : packed.boundary].count_nonzero()
-    assert not packed.maps[0, 224:260].count_nonzero()
-    torch.testing.assert_close(packed.maps[0, 260:288], packed.maps[1, 260:288])
+    assert not packed.maps[0, boundary : boundary + 36].count_nonzero()
+    weather = packed.maps[:, boundary + 36 : boundary + 64]
+    torch.testing.assert_close(weather[0], weather[1])
     torch.testing.assert_close(raw, torch.ones_like(raw))
 
 

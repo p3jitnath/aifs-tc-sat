@@ -1,11 +1,9 @@
 """Compare anti-blurring objectives on the same 2023 forecasts and network seed."""
 
-import json
 from dataclasses import asdict, replace
 
 import torch
 
-from ...paths import confine
 from ..field_replay import masked_errors
 from ..spatial.inputs import storm_weights
 from ..spatial.replay import physical_grid
@@ -13,7 +11,6 @@ from .dataset import analysis, fitting, replay_inputs
 from .inference import _predict
 from .losses import extremes
 from .network import Geometry
-from .reference import OUT
 from .scores import gradients
 from .training import Recipe, train_member
 
@@ -77,9 +74,3 @@ def study(device="cuda"):
         print(recipe.objective, recipe.tail, metrics, flush=True)
         scores.append(dict(recipe=asdict(recipe), metrics=metrics))
     return scores
-
-
-if __name__ == "__main__":
-    confine(OUT / "losses.json").write_text(
-        json.dumps(study(), indent=2, allow_nan=False) + "\n"
-    )

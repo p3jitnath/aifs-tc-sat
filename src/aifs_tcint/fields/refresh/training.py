@@ -212,7 +212,7 @@ def _checkpoint(path, payload):
     return dict(file=path.name, sha256=digest(path))
 
 
-def train(clock, recipes, history=True, device="cuda"):
+def train(clock, recipes, history=False, device="cuda"):
     """Store fitting-only normalisation and member parameters for one clock.
 
     Parameters
