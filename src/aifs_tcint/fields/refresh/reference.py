@@ -27,13 +27,11 @@ def _observed(run, period, spec, folder):
     restore = np.argsort(order)
     weights = spec["calibration"]["observed"]["coefficients"]
     coefficients = torch.tensor(weights, device=run.tiles.raw.device)
-    for arm in ("fresh", "held"):
-        if arm == "held":
-            run.bank.observations = Observations(
-                period, run.tiles, evolution=run.audit[0]["evolution"], hold_initial=True
-            )
+
+    def forecast(positions):
+        """Retain the batch shapes used in the archived numerical replay."""
         fields = []
-        for part, count in _replay_batches(indices[order], len(run.rows)):
+        for part, count in _replay_batches(positions, len(run.rows)):
             rows = run.rows[torch.as_tensor(part, device=coefficients.device)]
             sample = run.bank.sample[rows]
             prediction = run._mean(rows, "observed")
@@ -41,7 +39,34 @@ def _observed(run, period, spec, folder):
             delta = (terms * coefficients[None, :, :, None, None]).sum(2)
             grid = physical_grid(run.tiles.raw[sample], delta, run.tiles.scales)
             fields.append(grid[:count])
-        result = torch.cat(fields)[torch.as_tensor(restore, device=coefficients.device)]
+        return torch.cat(fields)
+
+    for arm in ("fresh", "held", "scheduled"):
+        if arm == "scheduled":
+            age = frame.anchor_lead_hours.to_numpy() - 6
+            result = run.tiles.raw.new_empty(len(frame), *run.tiles.raw.shape[1:])
+            if not np.isin(age, [6, 12, 18]).all():
+                raise ValueError("Unexpected remaining lead for the final update")
+            for hours in (6, 12, 18):
+                take = order[age[order] == hours]
+                if not len(take):
+                    continue
+                run.bank.observations = Observations(
+                    period,
+                    run.tiles,
+                    evolution=run.audit[0]["evolution"],
+                    hold_initial=True,
+                    fixed_age=hours,
+                )
+                result[torch.as_tensor(take, device=result.device)] = forecast(indices[take])
+        else:
+            if arm == "held":
+                run.bank.observations = Observations(
+                    period, run.tiles, evolution=run.audit[0]["evolution"], hold_initial=True
+                )
+            result = forecast(indices[order])[
+                torch.as_tensor(restore, device=coefficients.device)
+            ]
         if not torch.isfinite(result).all():
             raise ValueError("Invalid earlier reissue")
         if arm == "fresh":

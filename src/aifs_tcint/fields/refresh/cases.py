@@ -9,7 +9,9 @@ from ..spatial.archive import SPATIAL
 from ..spatial.scores import _revision_pairs
 
 
-def update_cases(period: str, include_short: bool = False) -> pd.DataFrame:
+def update_cases(
+    period: str, include_short: bool = False, scheduled: bool = False
+) -> pd.DataFrame:
     """Join each forecast to its initial and final issue on the original clock.
 
     Parameters
@@ -20,6 +22,9 @@ def update_cases(period: str, include_short: bool = False) -> pd.DataFrame:
     include_short : bool, optional
         Include the six-hour forecasts for training a reconstruction at
         observation time. These are never scored as forecast updates.
+    scheduled : bool, optional
+        Reissue the same original run exactly six hours before validity.
+        This separate sensitivity experiment does not import later runs.
 
     Returns
     -------
@@ -68,6 +73,14 @@ def update_cases(period: str, include_short: bool = False) -> pd.DataFrame:
         frame.remaining[~frame.storm_temporal_role.eq("fit")] < 6 - 1e-6
     ).any():
         raise ValueError("Invalid issue timing")
+    if scheduled:
+        if include_short:
+            raise ValueError("Scheduled reissues require original leads of at least 12 hours")
+        frame["age"] = frame.anchor_lead_hours - 6
+        frame["remaining"] = 6.0
+        frame["issued"] = start + pd.to_timedelta(frame.age, unit="h")
+        if (frame.issued < issue).any():
+            raise ValueError("The scheduled update predates its archived counterpart")
     ids = np.load(confine(SPATIAL / period / "samples.npy"))
     frame["tile"] = pd.Index(ids).get_indexer(frame.sample_index)
     if (frame.tile < 0).any():

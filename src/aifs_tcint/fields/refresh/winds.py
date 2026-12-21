@@ -106,6 +106,9 @@ def _winds(row, fresh, forecast):
     if not path.is_file():
         return None, 0
     with np.load(path) as group:
+        # Every query must be covered independently of other forecast crops.
+        if not (np.abs(group["loc"] - [lon, lat]) <= 1.0).all(1).any():
+            raise ValueError("Missing forecast-centred satellite wind region")
         vectors = group["vectors"]
         ends = group["endpoints"]
         allow = [
@@ -132,20 +135,24 @@ def _winds(row, fresh, forecast):
     return grid, int((np.abs(xy) < 15.5).all(1).sum())
 
 
-def prepare(period):
+def prepare(period, scheduled=False):
     """Save motion-wind departures per initial and updated issue.
 
     Parameters
     ----------
     period : str
         Development or test.
+    scheduled : bool, optional
+        Prepare the independent six-hour remaining-lead experiment.
     """
-    _, _, issues = scenes(period)
+    _, _, issues = scenes(period, scheduled)
     current = np.load(confine(SPATIAL / period / "current.npy"), mmap_mode="r")
     initial = np.load(confine(ROOT / period / "initial.npy"), mmap_mode="r")
-    folder = confine(OUT / period)
+    folder = confine(OUT / period / "scheduled" if scheduled else OUT / period)
     folder.mkdir(exist_ok=True, parents=True)
     for fresh, key in [(False, "initial"), (True, "update")]:
+        if scheduled and not fresh:
+            continue
         fields = np.zeros((len(issues), 32, 32, 32), dtype=np.float16)
         counts = np.zeros(len(issues), dtype=int)
         for i, row in enumerate(issues.itertuples()):
@@ -165,4 +172,6 @@ def prepare(period):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("period", choices=["development", "test"])
-    prepare(parser.parse_args().period)
+    parser.add_argument("--scheduled", action="store_true")
+    args = parser.parse_args()
+    prepare(args.period, args.scheduled)

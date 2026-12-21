@@ -12,7 +12,7 @@ import hashlib
 import io
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import timedelta
 from xml.etree import ElementTree
 
 import h5py
@@ -20,47 +20,34 @@ import numpy as np
 import pandas as pd
 
 from ...paths import confine
-from ..field_archive import ROOT
 from ..spatial.abi import HTTP, _attr, _indices, _timestamp, _Window
-from ..spatial.archive import SPATIAL
 from .reference import OUT
-from .scenes import platform
+from .scenes import platform, scenes
 
 SIDE = 52
 SUB = 6
 BANDS = (8, 9, 10, 13, 15, 16)
 
 
-def _targets():
-    """Group candidate locations by satellite and cycle using original forecast tracks."""
+def _targets(product):
+    """Collect only locations specified by the original AIFS trajectories."""
     groups = defaultdict(set)
     for period in ("development", "test"):
-        q = pd.read_csv(
-            confine(ROOT / period / "queries.csv"),
-            usecols=[
-                "task_id",
-                "snapshot_id",
-                "as_of_time",
-                "anchor_lead_hours",
-                "lead_from_as_of_hours",
-            ],
-        )
-        base = q[q.anchor_lead_hours == q.lead_from_as_of_hours].drop_duplicates("task_id")
-        max_age = (q.anchor_lead_hours - q.lead_from_as_of_hours).groupby(q.task_id).max()
-        with np.load(confine(SPATIAL / period / "observed/fixes.npz")) as f:
-            ids = pd.Index(f["snapshot"]).get_indexer(base.snapshot_id)
-            if (ids < 0).any():
-                raise ValueError("Unknown initial snapshot")
-            tracks = f["track"][ids]
-        for row, track in zip(base.itertuples(), tracks, strict=True):
-            initial = datetime.fromisoformat(row.as_of_time)
-            for n in range(1 + max(1, round(max_age[row.task_id] / 6))):
-                hour = initial + timedelta(hours=6 * n)
-                lon, lat = track[n, :2]
-                sat = platform(hour, lon)
-                if sat is not None:
-                    groups[(sat, hour)].add((float(lon), float(lat)))
-    return [(n, t, sorted(locations)) for (n, t), locations in sorted(groups.items())]
+        for scheduled in (False, True):
+            _, _, issues = scenes(period, scheduled)
+            for row in issues.itertuples():
+
+                def add(when, lon, lat):
+                    """Keep distinct forecast centres for each scan time."""
+                    time = when.to_pydatetime()
+                    satellite = platform(time, lon)
+                    if satellite is not None:
+                        groups[(satellite, time)].add((lon, lat))
+
+                if product != "infrared-prior":
+                    add(row.initial, row.origin_x, row.origin_y)
+                add(row.cycle, row.update_x, row.update_y)
+    return [(n, t, sorted(loc)) for (n, t), loc in sorted(groups.items())]
 
 
 def _product_list(sat, hour, name):
@@ -125,7 +112,10 @@ def _winds(job):
     sat, hour, locations = job
     path = confine(OUT / "winds" / f"g{sat}-{hour:%Y%m%d%H}.npz")
     if path.exists():
-        return "cached", 0
+        with np.load(path) as group:
+            radius = np.abs(group["loc"][:, None] - np.asarray(locations)[None])
+            if (radius <= 1).all(2).any(0).all():
+                return "cached", 0
     products = _product_list(sat, hour, "ABI-L2-DMWF")
     vectors = []
     checks = []
@@ -183,11 +173,15 @@ def _crop(file, center):
 
 def _infrared(job):
     """Keep scenes issued at least 90 seconds before the synoptic boundary."""
-    sat, hour, locations = job
-    path = confine(OUT / "infrared" / f"g{sat}-{hour:%Y%m%d%H}.npz")
-    if path.exists():
-        return "cached", 0
+    sat, hour, locations, product = job
+    path = confine(OUT / product / f"g{sat}-{hour:%Y%m%d%H}.npz")
     centers = np.unique(np.round(np.asarray(locations) / 2) * 2, axis=0)
+    if path.exists():
+        with np.load(path) as group:
+            if set(map(tuple, centers)) <= set(map(tuple, group["centers"])):
+                return "cached", 0
+    if product == "infrared-prior":
+        hour -= timedelta(hours=1)
     choices = [
         p
         for p in _product_list(sat, hour, "ABI-L2-MCMIPF")
@@ -227,7 +221,8 @@ def prepare(product: str, workers: int = 8):
     Parameters
     ----------
     product : str
-        Either winds for ABI-L2-DMWF or infrared for ABI-L2-MCMIPF.
+        Winds for ABI-L2-DMWF and infrared or infrared-prior for ABI-L2-MCMIPF.
+        The prior scan comes from one hour earlier on the same trajectory.
     workers : int, optional
         Concurrent reader count. Infrared uses separate processes to avoid
         contention for the h5py lock while making range requests.
@@ -240,9 +235,12 @@ def prepare(product: str, workers: int = 8):
     reader, executor = {
         "winds": (_winds, ThreadPoolExecutor),
         "infrared": (_infrared, ProcessPoolExecutor),
+        "infrared-prior": (_infrared, ProcessPoolExecutor),
     }[product]
     confine(OUT / product).mkdir(exist_ok=True, parents=True)
-    jobs = _targets()
+    jobs = _targets(product)
+    if product != "winds":
+        jobs = [(*job, product) for job in jobs]
     counts = Counter()
     with executor(max_workers=workers) as pool:
         for i, (state, _) in enumerate(pool.map(reader, jobs), 1):
@@ -254,7 +252,7 @@ def prepare(product: str, workers: int = 8):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("product", choices=["winds", "infrared"])
+    parser.add_argument("product", choices=["winds", "infrared", "infrared-prior"])
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
     prepare(args.product, args.workers)

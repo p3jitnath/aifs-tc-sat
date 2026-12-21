@@ -38,7 +38,7 @@ def matching_tiles(frame, period, steps):
     return pd.Index(ids).get_indexer(lookup.reindex(keys).to_numpy())
 
 
-def fixes(frame, period):
+def fixes(frame, period, scheduled=False):
     """Pair the original AIFS track with the latest available operational fix.
 
     Parameters
@@ -47,6 +47,8 @@ def fixes(frame, period):
         One reissue or fitting example per row, in clock order within a run.
     period : str
         Development or test archive.
+    scheduled : bool, optional
+        Start from the initial fix and read only public advisories for updates.
 
     Returns
     -------
@@ -57,7 +59,7 @@ def fixes(frame, period):
     with np.load(confine(SPATIAL / period / "observed/fixes.npz")) as bank:
         index = pd.Index(bank["snapshot"])
         first = index.get_indexer(frame.initial_snapshot)
-        now = index.get_indexer(frame.snapshot_id)
+        now = first if scheduled else index.get_indexer(frame.snapshot_id)
         if min(first.min(), now.min()) < 0:
             raise ValueError("Unknown operational snapshot")
         track = bank["track"]

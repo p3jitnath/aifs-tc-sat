@@ -37,13 +37,15 @@ def platform(hour, lon):
     return east if abs(lon + 75) < 64 else None
 
 
-def scenes(period):
+def scenes(period, scheduled=False):
     """Map initial and subsequent satellite observations to forecast issuance.
 
     Parameters
     ----------
     period : str
         Development or test archive.
+    scheduled : bool, optional
+        Use six hours remaining on the same forecast and verification set.
 
     Returns
     -------
@@ -51,7 +53,7 @@ def scenes(period):
         Forecast rows, their scene indices, and one schedule per unique
         issue. All crop centres refer to the originally issued trajectory.
     """
-    frame = update_cases(period, True)
+    frame = update_cases(period, not scheduled, scheduled)
     keys = pd.MultiIndex.from_frame(frame[["task_id", "issued"]])
     issues = frame[~keys.duplicated()].reset_index(drop=True)
     indices = keys[~keys.duplicated()].get_indexer(keys)

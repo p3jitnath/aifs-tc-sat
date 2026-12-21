@@ -80,8 +80,8 @@ def _collect(job):
         return
 
     def required(stamp):
-        """Select advisories in the six hours following any archived cycle."""
-        return any(0 < (stamp - initial).total_seconds() <= 21600 for initial in starts)
+        """Select advisories in the eighteen hours following any archived cycle."""
+        return any(0 < (stamp - initial).total_seconds() <= 64800 for initial in starts)
 
     rows = []
     for stamp, url in _links(storm):

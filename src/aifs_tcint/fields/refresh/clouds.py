@@ -12,7 +12,7 @@ from .reference import OUT
 from .scenes import eligible, platform, scenes
 
 
-def _crop(row, fresh):
+def _crop(row, fresh, prior=False):
     """Look up the original forecast location without consulting another crop."""
     if fresh:
         hour, cutoff, initial = row.cycle, row.issued, row.initial
@@ -25,7 +25,8 @@ def _crop(row, fresh):
     sat = platform(hour, lon)
     if sat is None:
         return None
-    path = confine(OUT / "infrared" / f"g{sat}-{hour:%Y%m%d%H}.npz")
+    product = "infrared-prior" if prior else "infrared"
+    path = confine(OUT / product / f"g{sat}-{hour:%Y%m%d%H}.npz")
     if not path.is_file():
         return None
     with np.load(path) as group:
@@ -81,22 +82,26 @@ def brightness(image):
     return torch.stack(values, 1).clamp(-5, 5)
 
 
-def prepare(period):
+def prepare(period, scheduled=False):
     """Save initial and reissue cloud scenes on the co-moving AIFS grid.
 
     Parameters
     ----------
     period : str
         Development or test archive.
+    scheduled : bool, optional
+        Prepare the independent six-hour remaining-lead experiment.
     """
-    _, _, issues = scenes(period)
-    folder = confine(OUT / period)
+    _, _, issues = scenes(period, scheduled)
+    folder = confine(OUT / period / "scheduled" if scheduled else OUT / period)
     folder.mkdir(exist_ok=True, parents=True)
-    for fresh, key in [(False, "initial"), (True, "update")]:
+    for fresh, key in ((False, "initial"), (True, "update"), (True, "prior")):
+        if scheduled and not fresh:
+            continue
         values = torch.zeros(len(issues), 16, 32, 32)
         ids, images, offsets = [], [], []
         for i, row in enumerate(issues.itertuples()):
-            crop = _crop(row, fresh)
+            crop = _crop(row, fresh, key == "prior")
             if crop is not None:
                 ids.append(i)
                 images.append(crop[0])
@@ -114,4 +119,6 @@ def prepare(period):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("period", choices=["development", "test"])
-    prepare(parser.parse_args().period)
+    parser.add_argument("--scheduled", action="store_true")
+    args = parser.parse_args()
+    prepare(args.period, args.scheduled)

@@ -300,6 +300,9 @@ class Observations:
     hold_initial : bool, optional
         Replay the issue clock while withholding every observation after
         initialisation. Fix and satellite ages still advance normally.
+    fixed_age : int, optional
+        In a held replay, advance every initial observation to a common
+        elapsed time in hours without introducing later measurements.
     """
 
     # Eight structure planes, two cloud frames, microwave and radar images.
@@ -315,8 +318,11 @@ class Observations:
         delays: bool = False,
         evolution: bool = False,
         hold_initial: bool = False,
+        fixed_age: int | None = None,
     ):
         """Join observations by snapshot identity and resample in storm coordinates."""
+        if fixed_age is not None and (not hold_initial or fixed_age not in (6, 12, 18)):
+            raise ValueError("A fixed observation age requires a held six-hourly replay")
         if hold_initial and (supplement or delays):
             raise ValueError("Cannot augment a replay of initial observations")
         if prior_abi and not supplement:
@@ -363,6 +369,8 @@ class Observations:
             np.testing.assert_array_equal(track, track[parent])
             latest, step = latest[parent], step[parent]
             elapsed = context[:, 97]
+            if fixed_age is not None:
+                elapsed = np.full_like(elapsed, fixed_age)
             context = context[parent].copy()
             context[:, 97] = elapsed
             context[:, 102] = elapsed
@@ -372,6 +380,8 @@ class Observations:
         origin = pd.to_datetime(queries.as_of_time.iloc[first], utc=True, format="mixed")
         if delays:
             origin = origin.iloc[parent]
+        if fixed_age is not None:
+            origin = origin.iloc[parent] + pd.Timedelta(hours=fixed_age)
         expanded = records.iloc[parent]
         planes, descriptions = [], []
         for sensor in ("geo", "prior", "pmw", "sar"):
