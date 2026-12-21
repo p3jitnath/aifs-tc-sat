@@ -7,6 +7,7 @@ import pandas as pd
 
 from ...paths import confine
 from ..field_archive import digest
+from .common_grid import common_grid
 from .experiment import FREEZE, write_record
 from .reference import OUT
 from .scores import ARMS, paired
@@ -141,6 +142,7 @@ def summary():
         sensitivity=dict(nominal=clocks["nominal"]["full_grid"], latency=delayed),
         wind_verification=winds,
         controls=controls,
+        common_grid=common_grid(evaluation),
         exports_sha256=evaluation["exports"],
     )
 

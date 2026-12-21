@@ -44,7 +44,7 @@ uv run python -m aifs_tcint.fields.refresh.controls
 uv run python -m aifs_tcint.fields.refresh.summary
 ```
 
-Maps and probabilities go to `outputs/field-v3/replay/test/`. The [score report](reports/refresh-scores.json) includes a three-seed loss comparison, delivery delays, checks against later GOES winds and IBTrACS, and two position corrections.
+Maps and probabilities go to `outputs/field-v3/replay/test/`. The [score report](reports/refresh-scores.json) includes a three-seed loss comparison, delivery delays, two position corrections, comparisons with newer AIFS runs on shared cells, and checks against later GOES winds and IBTrACS.
 
 ## Citation
 
