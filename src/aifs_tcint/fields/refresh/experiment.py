@@ -7,9 +7,9 @@ import torch
 from ...paths import confine
 from ..field_archive import digest
 from ..spatial.freshness import PRIMARY
-from . import calibration, dataset, inference
+from . import calibration, dataset, inference, probability
 from .reference import OUT
-from .training import Recipe, train
+from .training import Recipe, _checkpoint, train
 
 FIT = OUT / "models" / "scheduled" / "fit.json"
 FREEZE = OUT / "freeze.json"
@@ -63,6 +63,27 @@ def fit(device="cuda"):
     record = train("scheduled", MEMBERS, history=False, device=device)
     record["reference_sha256"] = digest(confine(PRIMARY / "freeze.json"))
     write_record(FIT, record)
+    fit_probability(device)
+
+
+def fit_probability(device="cuda"):
+    """Extend a completed field fit with the separate probability update.
+
+    Parameters
+    ----------
+    device : str, optional
+        Device for constructing forecast profiles. The small probability
+        models train on the CPU.
+    """
+    record = json.loads(confine(FIT).read_text())
+    forecasts, _, _, state = dataset.fitting("scheduled", device, False)
+    stored = inference.load_weights(record, record["state"], device)
+    torch.testing.assert_close(stored["scales"], state["scales"])
+    weights = probability.fit(forecasts)
+    record["probability"] = _checkpoint(confine(FIT.parent / "probability.pt"), weights)
+    record["probability"].update(seeds=list(probability.SEEDS), weight=weights["weight"])
+    write_record(FIT, record)
+    print("RI update", record["probability"], flush=True)
 
 
 def _verify_reference(ensemble):
@@ -109,6 +130,7 @@ def freeze(device="cuda"):
     """
     ensemble = json.loads(confine(FIT).read_text())
     _verify_reference(ensemble)
+    inference.load_weights(ensemble, ensemble["probability"], "cpu")
     mix = 0.20
     gains = {k: _calibrate(k, device, ensemble, mix) for k in ("archived", "scheduled")}
     record = dict(ensemble=ensemble, initial_weight=mix, calibration=gains)

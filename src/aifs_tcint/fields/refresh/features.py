@@ -187,23 +187,23 @@ def _initial_scenes(frame, period, device):
     return torch.cat(initial, dim=1)
 
 
-def profiles(weather, initial_scenes):
-    """Summarise radial structure from information common to the paired arms.
+def profiles(weather, scenes):
+    """Summarise radial structure on the original forecast track.
 
     Parameters
     ----------
-    weather : torch.Tensor
-        Standardised raw forecast fields, centred on the AIFS track.
-    initial_scenes : torch.Tensor
-        Initial wind departures in eight layers followed by thermal imagery.
+    weather : torch.Tensor or None
+        Standardised raw fields on the AIFS track or None for satellite only.
+    scenes : torch.Tensor
+        Wind departures in eight layers followed by thermal imagery.
 
     Returns
     -------
     torch.Tensor
-        Radial, tangential, thermal and weather summaries for estimating
-        extreme wind and pressure. No later observations enter this estimate.
+        Radial, tangential, thermal and optional weather summaries. The
+        common rank adjustment calls this only on the initial scenes.
     """
-    axis = torch.arange(32, device=weather.device) - 15.5
+    axis = torch.arange(32, device=scenes.device) - 15.5
     x, y = torch.meshgrid(axis, axis, indexing="xy")
     radius = torch.hypot(x, y)
 
@@ -215,8 +215,8 @@ def profiles(weather, initial_scenes):
         power = (fields.square() * support).sum((2, 3)) / count
         return torch.cat([mean, (power - mean.square()).clamp_min(0).sqrt()], 1)
 
-    infrared = initial_scenes[:, 32:].float()[:, [0, 2, 3, 6, 7, 8, 9, 13, 15]]
-    u, v, _, weight = initial_scenes[:, :32].float().reshape(-1, 8, 4, 32, 32).unbind(2)
+    infrared = scenes[:, 32:].float()[:, [0, 2, 3, 6, 7, 8, 9, 13, 15]]
+    u, v, _, weight = scenes[:, :32].float().reshape(-1, 8, 4, 32, 32).unbind(2)
     mass = weight.sum((2, 3)).clamp_min(0.1)
     radial = (u * x + v * y) / radius.clamp_min(1)
     tangent = (v * x - u * y) / radius.clamp_min(1)
@@ -227,7 +227,7 @@ def profiles(weather, initial_scenes):
             radial.sum((2, 3)) / mass,
             tangent.sum((2, 3)) / mass,
             (u.square() + v.square()).sum((2, 3)) / mass,
-            *(moments(weather.float(), d) for d in (4, 12)),
+            *(moments(weather.float(), d) for d in (4, 12) if weather is not None),
         ],
         1,
     )

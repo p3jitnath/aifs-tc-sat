@@ -8,6 +8,7 @@ from ...paths import confine
 from ..field_archive import digest
 from ..field_data import OUTPUTS
 from ..field_replay import _netcdf
+from . import inference, probability
 from .dataset import analysis
 from .experiment import forecast, frozen, write_record
 from .reference import OUT
@@ -90,6 +91,8 @@ def replay(period, export=False, device="cuda"):
     record, identity = frozen(period)
     root = confine(OUT / "replay" / period)
     report = dict(freeze_sha256=identity, period=period, clocks={}, exports={})
+    ensemble = record["ensemble"]
+    event = inference.load_weights(ensemble, ensemble["probability"], "cpu")
     reference = {}
     for clock in CLOCKS:
         directory = root / clock
@@ -104,8 +107,15 @@ def replay(period, export=False, device="cuda"):
                 report["exports"][f"{clock}/{arm}.nc"] = export_maps(
                     directory / f"{arm}.nc", forecasts, fields[arm], clock, arm, identity
                 )
+        probabilities = probability.predict(forecasts, period, event)
+        table = directory / "probabilities.csv"
+        probabilities.to_csv(table, index=False, float_format="%.17g")
         truth, mask = analysis(forecasts.frame, period, device)
         scores, audit = verify(forecasts, fields, truth, mask, scales)
+        scores["ri_probability"] = probability.compare(
+            probabilities, forecasts.frame, mask.any((1, 2, 3)).cpu().numpy()
+        )
+        scores["probabilities_sha256"] = digest(table)
         if clock == "archived":
             reference = {k: audit[k] for k in ("sample_id", "raw", "scales", "ri", "leads")}
         else:
