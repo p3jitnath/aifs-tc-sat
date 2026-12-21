@@ -10,10 +10,52 @@ import torch
 from ...paths import confine
 from ..field_archive import digest
 from ..field_replay import masked_errors
-from ..spatial.freshness import PRIMARY
+from ..spatial.freshness import PRIMARY, _replay_batches
 from ..spatial.replay import PairedEnsemble, physical_grid
+from ..spatial.updates import Observations
+from .cases import update_cases
 
 OUT = Path("outputs/field-v3")
+
+
+def _observed(run, period, spec, folder):
+    """Recover both earlier observed arms on the exact same update rows."""
+    frame = update_cases(period)
+    frame = frame[frame.storm_temporal_role.ne("fit")]
+    indices = run.frame.index.get_indexer(frame.issue_row)
+    order = np.argsort(indices)
+    restore = np.argsort(order)
+    weights = spec["calibration"]["observed"]["coefficients"]
+    coefficients = torch.tensor(weights, device=run.tiles.raw.device)
+    for arm in ("fresh", "held"):
+        if arm == "held":
+            run.bank.observations = Observations(
+                period, run.tiles, evolution=run.audit[0]["evolution"], hold_initial=True
+            )
+        fields = []
+        for part, count in _replay_batches(indices[order], len(run.rows)):
+            rows = run.rows[torch.as_tensor(part, device=coefficients.device)]
+            sample = run.bank.sample[rows]
+            prediction = run._mean(rows, "observed")
+            terms = run.terms(rows, "observed", prediction)
+            delta = (terms * coefficients[None, :, :, None, None]).sum(2)
+            grid = physical_grid(run.tiles.raw[sample], delta, run.tiles.scales)
+            fields.append(grid[:count])
+        result = torch.cat(fields)[torch.as_tensor(restore, device=coefficients.device)]
+        if not torch.isfinite(result).all():
+            raise ValueError("Invalid earlier reissue")
+        if arm == "fresh":
+            ids = run.bank.sample[run.rows[torch.as_tensor(indices, device=result.device)]]
+            errors = masked_errors(result, run.labels.truth[ids], run.labels.mask[ids])
+            with np.load(folder / "field_errors.npz") as original:
+                np.testing.assert_allclose(
+                    errors.cpu().numpy(), original["corrected"][indices], rtol=2e-5, atol=1e-18
+                )
+        path = confine(OUT / period / f"previous-{arm}.npy")
+        temporary = path.with_suffix(".pending.npy")
+        np.save(temporary, result.cpu().numpy())
+        temporary.replace(path)
+        print("Verified", period, arm, digest(path), flush=True)
 
 
 @torch.inference_mode()
@@ -80,6 +122,7 @@ def reference(period: str, device: str = "cuda") -> None:
     np.save(temporary, output_fields.cpu().numpy())
     temporary.replace(path)
     print("Verified", period, digest(path), flush=True)
+    _observed(run, period, spec, folder)
 
 
 if __name__ == "__main__":

@@ -107,14 +107,14 @@ def _attr(var, key):
     return np.asarray(var.attrs[key]).item()
 
 
-def _indices(source, lon, lat):
-    """Project seven subpixels per dimension into the fixed GOES scanning grid."""
+def _indices(source, lon, lat, side=24, samples=7):
+    """Project regularly spaced subpixels into the fixed GOES scanning grid."""
     info = source["goes_imager_projection"]
     a = _attr(info, "semi_major_axis")
     b = _attr(info, "semi_minor_axis")
     h = a + _attr(info, "perspective_point_height")
     central = _attr(info, "longitude_of_projection_origin")
-    axis = (np.arange(168) + 0.5) / 28 - 3
+    axis = (np.arange(side * samples) + 0.5) / (samples * 4) - side / 8
     phi = np.deg2rad(lat + axis[:, None])
     delta = np.deg2rad(lon + axis[None, :] - central)
     ratio = (b / a) ** 2
