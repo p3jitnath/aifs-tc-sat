@@ -187,6 +187,52 @@ def _initial_scenes(frame, period, device):
     return torch.cat(initial, dim=1)
 
 
+def profiles(weather, initial_scenes):
+    """Summarise radial structure from information common to the paired arms.
+
+    Parameters
+    ----------
+    weather : torch.Tensor
+        Standardised raw forecast fields, centred on the AIFS track.
+    initial_scenes : torch.Tensor
+        Initial wind departures in eight layers followed by thermal imagery.
+
+    Returns
+    -------
+    torch.Tensor
+        Radial, tangential, thermal and weather summaries for estimating
+        extreme wind and pressure. No later observations enter this estimate.
+    """
+    axis = torch.arange(32, device=weather.device) - 15.5
+    x, y = torch.meshgrid(axis, axis, indexing="xy")
+    radius = torch.hypot(x, y)
+
+    def moments(fields, width):
+        """Compute the mean and standard deviation in a concentric disc."""
+        support = radius <= width
+        count = support.sum()
+        mean = (fields * support).sum((2, 3)) / count
+        power = (fields.square() * support).sum((2, 3)) / count
+        return torch.cat([mean, (power - mean.square()).clamp_min(0).sqrt()], 1)
+
+    infrared = initial_scenes[:, 32:].float()[:, [0, 2, 3, 6, 7, 8, 9, 13, 15]]
+    u, v, _, weight = initial_scenes[:, :32].float().reshape(-1, 8, 4, 32, 32).unbind(2)
+    mass = weight.sum((2, 3)).clamp_min(0.1)
+    radial = (u * x + v * y) / radius.clamp_min(1)
+    tangent = (v * x - u * y) / radius.clamp_min(1)
+    return torch.cat(
+        [
+            *(moments(infrared, d) for d in (4, 9, 30)),
+            torch.log1p(mass),
+            radial.sum((2, 3)) / mass,
+            tangent.sum((2, 3)) / mass,
+            (u.square() + v.square()).sum((2, 3)) / mass,
+            *(moments(weather.float(), d) for d in (4, 12)),
+        ],
+        1,
+    )
+
+
 def build(frame, period, clock, raw, mean, std, history=True):
     """Align observations, forecast context and the original trajectory.
 
@@ -277,7 +323,8 @@ def build(frame, period, clock, raw, mean, std, history=True):
     complete = tensor(middle >= 0)[:, None, None, None]
     add((_weather(interim, mean, std) * complete)[indices], WINDS)
     add((_clouds(interim) * complete)[indices])
-    add(_weather(raw, mean, std), WINDS)
+    weather = _weather(raw, mean, std).bfloat16()
+    add(weather, WINDS)
     axis = (torch.arange(32, device=device) - 15.5) / 10
     xy = torch.stack(torch.meshgrid(axis, axis, indexing="xy"))[None]
     add(xy, [0])
@@ -298,7 +345,8 @@ def build(frame, period, clock, raw, mean, std, history=True):
     radii = start[:, 10:].reshape(-1, 3, 4).mean(2)
     cyclone = (fixes.track[:, 0, 1:] - [20, 60, 990]) / [15, 35, 25]
     add(tensor(np.column_stack([start[:, :10], radii, cyclone])), (0, 2, 8))
-    add(_initial_scenes(frame, period, device), range(0, 32, 4))
+    initial_scenes = _initial_scenes(frame, period, device)
+    add(initial_scenes, range(0, 32, 4))
     maps = torch.cat(parts, dim=1).contiguous(memory_format=torch.channels_last)
     if not torch.isfinite(maps).all():
         raise ValueError("Invalid observation input")
@@ -312,4 +360,6 @@ def build(frame, period, clock, raw, mean, std, history=True):
         )
     )
     initial = tensor(np.column_stack([leads / 6, fixes.track[:, 0, 1:], start]))
+    pressure = torch.stack([raw[:, 22].amin((1, 2)), raw[:, 22].mean((1, 2))], 1) / 100
+    initial = torch.cat([initial, profiles(weather, initial_scenes), pressure], 1)
     return Predictors(maps, tuple(vectors), boundary, initial, centres, coverage)

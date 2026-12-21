@@ -34,9 +34,9 @@ def _covariates(raw, initial):
 
 def _design(features, mean, scale):
     """Include weak quadratic terms with bounded leverage."""
-    scaled = (features - mean) / scale
+    scaled = ((features - mean) / scale).clamp(-8, 8)
     return torch.cat(
-        [torch.ones_like(scaled[:, :1]), scaled, 0.25 * scaled.square().clamp_max(10)], dim=1
+        [torch.ones_like(scaled[:, :1]), scaled, 0.25 * scaled.square().clamp_max(12)], dim=1
     )
 
 
@@ -46,7 +46,7 @@ def fit_ranks(raw, initial, truth, mask):
     Parameters
     ----------
     raw, initial : torch.Tensor
-        Fitting forecasts and original fix descriptors. Later observations
+        Fitting forecasts and initial storm profiles. Later observations
         never enter this common calibration.
     truth, mask : torch.Tensor
         Aligned fitting analyses and their shared verification footprint.
@@ -60,10 +60,10 @@ def fit_ranks(raw, initial, truth, mask):
     if keep.sum() < 2:
         raise ValueError("Insufficient fitting support for ranked extremes")
     features = _covariates(raw[keep], initial[keep])
-    mean, scale = features.mean(0), features.std(0).clamp_min(0.1)
+    mean, scale = features.mean(0), features.std(0).clamp_min(0.05)
     design = _design(features, mean, scale)
     target = extremes(truth[keep], mask[keep]).mean(2) - _top(raw[keep])
-    penalty = torch.eye(design.size(1), device=raw.device) * 350
+    penalty = torch.eye(design.size(1), device=raw.device) * 1100
     coefficients = torch.linalg.solve(design.T @ design + penalty, design.T @ target)
     return dict(mean=mean, scale=scale, coefficients=coefficients)
 

@@ -114,3 +114,22 @@ def test_upstream_uses_relative_not_absolute_motion():
     assert torch.argmax(upstream[0, 30, 14]).item() == 17
     torch.testing.assert_close(upstream[1, 0], winds[1, 0], atol=1e-5, rtol=0)
     assert torch.count_nonzero(upstream[:, 1:30]) == 0
+
+
+def test_profiles_distinguish_radial_from_tangential_flow():
+    """Rotate radial winds and verify that only the circulation term survives."""
+    from aifs_tcint.fields.refresh.features import profiles
+
+    axis = torch.arange(32) - 15.5
+    x, y = torch.meshgrid(axis, axis, indexing="xy")
+    weather = torch.ones(2, 28, 32, 32)
+    scenes = torch.zeros(2, 48, 32, 32)
+    scenes[0, 0], scenes[0, 1] = x, y
+    scenes[1, 0], scenes[1, 1] = -y, x
+    scenes[:, 3] = 1.0
+    summary = profiles(weather, scenes)
+    assert torch.isfinite(summary).all()
+    radial, tangential = summary[:, 62], summary[:, 70]
+    torch.testing.assert_close(radial, tangential.flip(0))
+    assert radial[0] > 0 and radial[1] == 0
+    torch.testing.assert_close(summary[0], profiles(weather[:1], scenes[:1])[0])
