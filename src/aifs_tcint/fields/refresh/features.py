@@ -93,6 +93,29 @@ def _wind_neighbours(winds):
     return torch.cat(output, dim=1).clamp(-3, 3)
 
 
+def _upstream(spread, raw, translation, latitude, hours):
+    """Backtrack wind innovations relative to the forecast motion of the crop.
+
+    Heights are ordered as in the wind retrievals. Partial trajectories allow
+    errors to propagate at a fraction of the wind speed, or to remain local
+    through the original planes. All velocities come from the original run.
+    """
+    factor = torch.stack([latitude.deg2rad().cos().reciprocal(), torch.ones_like(latitude)], 1)
+    velocity = torch.stack([raw[:, j : j + 2] for j in (15, 10, 5, 0, 20)], 1)
+    motion = velocity * (factor * hours[:, None] * 3.6 / 27.83)[:, None, :, None, None]
+    motion -= translation[:, None, :, None, None]
+    axis = torch.arange(32, device=raw.device) - 15.5
+    xy = torch.stack(torch.meshgrid(axis, axis, indexing="xy"))
+    profiles = spread.reshape(len(raw), 3, 8, 2, 32, 32)[:, :, [0, 2, 4, 5, 7]]
+    profiles = profiles.transpose(1, 2).reshape(-1, 6, 32, 32).float()
+    fields = []
+    for fraction in (0.3, 0.7):
+        source = (xy - fraction * motion).permute(0, 1, 3, 4, 2) / 15.5
+        sampled = F.grid_sample(profiles, source.flatten(0, 1), align_corners=True)
+        fields.append(sampled.reshape(len(raw), 30, 32, 32))
+    return torch.cat(fields, dim=1)
+
+
 def _weather(fields, mean, std):
     """Preserve vector orientation by using the same wind scale on both axes."""
     normalized = (fields[:, :28] - mean) / std.clamp_min(1e-10)
@@ -208,6 +231,19 @@ def build(frame, period, clock, raw, mean, std, history=True):
     add(winds[indices], range(0, 32, 4))
     spread = torch.cat([_wind_neighbours(v.float()).bfloat16() for v in winds.split(256)])
     add(spread[indices], range(0, 48, 2))
+    step = issues.step.to_numpy()[keys]
+    origin = fixes.track[np.arange(len(frame)), step, :2]
+    translation = tensor(difference(centres, origin))
+    latitude = tensor(centres[:, 1])
+    hours = tensor(leads - 6 * step)
+    advected = []
+    for rows in torch.arange(len(frame), device=device).split(96):
+        planes = _upstream(
+            spread[indices[rows]], raw[rows], translation[rows], latitude[rows], hours[rows]
+        )
+        advected.append(planes.bfloat16())
+    add(torch.cat(advected), range(0, 60, 2))
+    del advected, spread
     infrared = load("abi-update.npy")[indices]
     available = infrared[:, 9].float().mean((1, 2)) > 0.1
     add(infrared * available[:, None, None, None])
@@ -217,6 +253,8 @@ def build(frame, period, clock, raw, mean, std, history=True):
         prior = previous[:, 9].float().mean((1, 2)) > 0.1
         add(previous * prior[:, None, None, None])
         add((infrared - previous) * (available & prior)[:, None, None, None])
+    # Align the observation block to eight channels for mixed precision.
+    add(raw.new_zeros(1, 4))
     boundary = sum(x.shape[1] for x in parts)
 
     # This is the earlier lead of the original AIFS run, aligned to the storm.

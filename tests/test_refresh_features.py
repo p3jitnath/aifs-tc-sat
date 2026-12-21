@@ -82,10 +82,26 @@ def test_missing_intermediate_tile_and_infrared_mask(tmp_path, monkeypatch):
     packed = features.build(
         frame, "development", "archived", raw, torch.zeros(1), torch.ones(1)
     )
-    assert packed.boundary == 160
-    assert packed.maps.shape == (2, 232, 32, 32)
+    assert packed.boundary == 224
+    assert packed.maps.shape == (2, 296, 32, 32)
     assert packed.coverage.infrared.tolist() == [True, False]
     assert not packed.maps[1, : packed.boundary].count_nonzero()
-    assert not packed.maps[0, 160:196].count_nonzero()
-    torch.testing.assert_close(packed.maps[0, 196:224], packed.maps[1, 196:224])
+    assert not packed.maps[0, 224:260].count_nonzero()
+    torch.testing.assert_close(packed.maps[0, 260:288], packed.maps[1, 260:288])
     torch.testing.assert_close(raw, torch.ones_like(raw))
+
+
+def test_upstream_uses_relative_not_absolute_motion():
+    """Recover a stationary innovation when air and crop move at the same speed."""
+    raw = torch.zeros(2, 28, 32, 32)
+    raw[:, 15] = 27.83 / 3.6
+    winds = torch.zeros(2, 48, 32, 32)
+    winds[:, 0, 14, 10] = 1
+    translation = torch.tensor([[0.0, 0.0], [10.0, 0.0]])
+    upstream = features._upstream(
+        winds, raw, translation, torch.zeros(2), torch.full((2,), 10.0)
+    )
+    assert torch.argmax(upstream[0, 0, 14]).item() == 13
+    assert torch.argmax(upstream[0, 30, 14]).item() == 17
+    torch.testing.assert_close(upstream[1, 0], winds[1, 0], atol=1e-5, rtol=0)
+    assert torch.count_nonzero(upstream[:, 1:30]) == 0
