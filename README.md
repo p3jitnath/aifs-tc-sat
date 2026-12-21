@@ -29,7 +29,7 @@ Tests that require the local forecast or observation archives skip when those fi
 
 The [paper release](https://github.com/p3jitnath/aifs-tc-sat/tree/tccml-neurips-27) reproduces the 2023 results and both figures for 30 cyclones from the released scores. The original prediction archive supports a separate check of all 30,909 matched forecasts.
 
-The field experiments need a GPU and local AIFS, observation and verification archives. Follow `uv run python -m aifs_tcint.fields --help`, then `uv run python -m aifs_tcint.fields.spatial --help`. Add `--with h5py==3.16.0 --with urllib3==2.8.1` after `uv run` for the `images` stage. The reissue stages follow.
+The field experiments need a GPU and local AIFS, observation and verification archives. Follow `uv run python -m aifs_tcint.fields --help`, then `uv run python -m aifs_tcint.fields.spatial --help`. Add `--with h5py==3.16.0 --with urllib3==2.8.1` after `uv run` for the `images` stage. Run these stages in order.
 
 ```sh
 uv run --with h5py==3.16.0 --with urllib3==2.8.1 python -m aifs_tcint.fields.refresh prepare
@@ -37,9 +37,13 @@ uv run python -m aifs_tcint.fields.refresh fit
 uv run python -m aifs_tcint.fields.refresh freeze
 uv run python -m aifs_tcint.fields.refresh replay development
 uv run python -m aifs_tcint.fields.refresh replay test --export
+uv run python -m aifs_tcint.fields.refresh losses
+uv run python -m aifs_tcint.fields.refresh.latency
+uv run python -m aifs_tcint.fields.refresh.motion_check
+uv run python -m aifs_tcint.fields.refresh.summary
 ```
 
-Maps and probabilities go to `outputs/field-v3/replay/test/`. Run `aifs_tcint.fields.refresh losses`, `aifs_tcint.fields.refresh.latency` and `aifs_tcint.fields.refresh.summary` with `uv run python -m` to rebuild the [score report](reports/refresh-scores.json). The [earlier comparison](reports/observation-updates.json) used the original issue times.
+Maps and probabilities go to `outputs/field-v3/replay/test/`. The last four commands compare losses, simulate delivery delays, verify winds against later GOES retrievals and rebuild the [score report](reports/refresh-scores.json).
 
 ## Citation
 

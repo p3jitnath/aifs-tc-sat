@@ -2741,6 +2741,136 @@
       }
     }
   },
+  "wind_verification": {
+    "freeze_sha256": "57ba568ebc1e084977d41eb23caa05b690a3e36685eed7904ad5e1e75fe17412",
+    "protocol": "Post hoc verification of 200\u2013850 hPa winds against GOES motion estimates from the final hour before validity. Observations may be shared across forecasts. Vector RMSE in m/s with equal cyclone weights.",
+    "candidates": 2507,
+    "median_vectors_per_forecast": 336.0,
+    "all_with_winds": {
+      "forecasts": 2405,
+      "storms": 54,
+      "raw": 4.995781749333523,
+      "held": 4.992582404849901,
+      "fresh": 4.857571004262646,
+      "held_vs_raw": {
+        "reduction_pct": 0.06404091780128907,
+        "ci95_pct": [
+          -0.13247150010910924,
+          0.26710913604740116
+        ],
+        "improved_storms": 29
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 2.766548900766441,
+        "ci95_pct": [
+          2.4444348833248566,
+          3.091865806143595
+        ],
+        "improved_storms": 54
+      },
+      "fresh_vs_held": {
+        "reduction_pct": 2.704239802954511,
+        "ci95_pct": [
+          2.438879724109563,
+          2.9889338985593357
+        ],
+        "improved_storms": 54
+      }
+    },
+    "equal_valid_times": {
+      "storms": 54,
+      "raw": 4.994582206342377,
+      "held": 4.992600027381933,
+      "fresh": 4.8599682229111805,
+      "held_vs_raw": {
+        "reduction_pct": 0.0396865819512926,
+        "ci95_pct": [
+          -0.1513237475322704,
+          0.23628724070615711
+        ],
+        "improved_storms": 27
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 2.695200076199711,
+        "ci95_pct": [
+          2.3934851660573626,
+          2.995492913155899
+        ],
+        "improved_storms": 54
+      },
+      "fresh_vs_held": {
+        "reduction_pct": 2.656567795203557,
+        "ci95_pct": [
+          2.394128136475874,
+          2.931927823189987
+        ],
+        "improved_storms": 53
+      },
+      "valid_times": 917
+    },
+    "matched_analysis_and_winds": {
+      "forecasts": 1934,
+      "storms": 50,
+      "raw": 4.99706721821375,
+      "held": 4.9986278282864145,
+      "fresh": 4.860962315190975,
+      "held_vs_raw": {
+        "reduction_pct": -0.031230519913294508,
+        "ci95_pct": [
+          -0.2983168344835918,
+          0.2638997423672454
+        ],
+        "improved_storms": 23
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 2.7236956614609342,
+        "ci95_pct": [
+          2.2677283986914922,
+          3.288435396713006
+        ],
+        "improved_storms": 47
+      },
+      "fresh_vs_held": {
+        "reduction_pct": 2.7540660722211174,
+        "ci95_pct": [
+          2.4056413847181735,
+          3.1363293578550193
+        ],
+        "improved_storms": 50
+      }
+    },
+    "ri_with_winds": {
+      "forecasts": 216,
+      "storms": 21,
+      "raw": 4.748684916011132,
+      "held": 4.743656590563862,
+      "fresh": 4.6182069544427415,
+      "held_vs_raw": {
+        "reduction_pct": 0.1058887994508817,
+        "ci95_pct": [
+          -0.39098961894865114,
+          0.5705876034848778
+        ],
+        "improved_storms": 11
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 2.747665172066016,
+        "ci95_pct": [
+          2.0397211003035576,
+          3.440490734095756
+        ],
+        "improved_storms": 19
+      },
+      "fresh_vs_held": {
+        "reduction_pct": 2.6445766831154405,
+        "ci95_pct": [
+          1.956366130381024,
+          3.2845996155783084
+        ],
+        "improved_storms": 19
+      }
+    }
+  },
   "exports_sha256": {
     "raw.nc": "bbb3c6553f4e342c27030c5d37cb1f370008364c8a498ea3911a0a1792aef4aa",
     "archived/held.nc": "9f8eb42a6402b1bea5e9df2d71cd49167a0a310afb346959575b2880df3029f2",

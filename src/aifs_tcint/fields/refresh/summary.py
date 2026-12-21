@@ -57,8 +57,10 @@ def summary():
     calibration = _read(base / "development/scores.json")
     evaluation = _read(archive / "scores.json")
     delayed = _read(archive / "latency.json")
+    winds = _read(archive / "motion-winds.json")
     if any(
-        record["freeze_sha256"] != identity for record in (calibration, evaluation, delayed)
+        record["freeze_sha256"] != identity
+        for record in (calibration, evaluation, delayed, winds)
     ):
         raise ValueError("Different settings across calibration and evaluation")
     clocks = evaluation["clocks"]
@@ -136,6 +138,7 @@ def summary():
         calibration=development,
         test=test,
         sensitivity=dict(nominal=clocks["nominal"]["full_grid"], latency=delayed),
+        wind_verification=winds,
         exports_sha256=evaluation["exports"],
     )
 

@@ -65,6 +65,8 @@ def test_published_reductions_and_event_counts(name):
 
 def test_local_replay_matches_release():
     """Recompute the public score record if the complete release is available."""
-    if not (OUT / "replay/test/latency.json").exists():
+    if not all(
+        (OUT / "replay/test" / name).exists() for name in ("latency.json", "motion-winds.json")
+    ):
         pytest.skip("Requires the local frozen forecast replay")
     assert summary() == PUBLISHED
