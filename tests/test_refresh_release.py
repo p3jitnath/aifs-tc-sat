@@ -1,6 +1,7 @@
 """Verify the published field comparisons with and without local archives."""
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,7 @@ import pytest
 
 from aifs_tcint.fields.field_archive import digest
 from aifs_tcint.fields.field_data import OUTPUTS
+from aifs_tcint.fields.refresh.loss_study import recipes
 from aifs_tcint.fields.refresh.reference import OUT
 from aifs_tcint.fields.refresh.summary import summary
 
@@ -83,6 +85,21 @@ def test_alternative_controls():
     assert final["ri_peak_wind_mae_ms"] == pytest.approx(
         matched["rapid_intensification"]["peak_wind_mae_ms"]["fresh"]
     )
+
+
+def test_same_forecasts_and_seeds_across_losses():
+    """Check that all published loss contrasts use the specified matched conditions."""
+    trials = PUBLISHED["loss_comparison_2023"]
+    plan = [asdict(r) for seed in (101, 156, 403) for r in recipes(seed)]
+    assert [t["recipe"] for t in trials] == plan
+    for entry in trials:
+        values = entry["metrics"]
+        assert (
+            values["matched"] == PUBLISHED["calibration"]["scheduled"]["coverage"]["matched"]
+        )
+        assert values["fresh_vs_held_pct"] == pytest.approx(
+            100 * (1 - values["mse"] / values["held_mse"])
+        )
 
 
 def test_local_replay_matches_release():

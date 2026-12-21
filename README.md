@@ -4,14 +4,14 @@
 
 AIFS-TCSAT updates 28 AIFS weather fields on a 32 × 32 grid around each tropical cyclone. It uses operational fixes, GOES infrared imagery and satellite winds to move and reshape forecast features. A separate model estimates the probability of rapid intensification.
 
-Training used 8,591 forecasts from 186 cyclones (2016–2022). Calibration used 28 cyclones (2023). The [retrospective replay](reports/refresh-scores.json) matched 1,974 forecasts from 50 cyclones (2024–2025) to later AIFS analyses. Normalised mean squared error (MSE) weights each cyclone equally.
+Training used 8,591 forecasts from 186 cyclones (2016–2022). Calibration used 28 cyclones (2023). The [retrospective replay](reports/refresh-scores.json) matched 1,974 forecasts from 50 cyclones (2024–2025) to the zero-hour fields of later ERA5-initialised AIFS runs. Normalised mean squared error (MSE) weights each cyclone equally.
 
 | Reissue schedule | MSE reduction vs raw AIFS | MSE reduction vs initial observations held |
 | --- | ---: | ---: |
 | Original issue times | 9.59% | 1.54% |
 | Six hours before validity | 14.83% | 7.20% |
 
-The six-hour schedule allowed later observations on longer forecasts. The 95% cyclone bootstrap interval for the 7.20% reduction was 5.34–9.01%. On forecasts followed by rapid intensification, field error fell 8.01% relative to holding initial observations. Event probabilities showed no clear improvement.
+The six-hour schedule allowed later observations on longer forecasts. The 95% cyclone bootstrap interval for the 7.20% reduction was 5.34–9.01%. On forecasts followed by rapid intensification, field error fell 8.01% relative to holding initial observations. Event probabilities showed no clear improvement. Grid minima estimated IBTrACS central pressure less accurately than raw AIFS.
 
 ## Setup
 
@@ -44,7 +44,7 @@ uv run python -m aifs_tcint.fields.refresh.controls
 uv run python -m aifs_tcint.fields.refresh.summary
 ```
 
-Maps and probabilities go to `outputs/field-v3/replay/test/`. The [score report](reports/refresh-scores.json) includes loss comparisons, delivery delays, checks against later GOES winds and IBTrACS, and two simple position corrections.
+Maps and probabilities go to `outputs/field-v3/replay/test/`. The [score report](reports/refresh-scores.json) includes a three-seed loss comparison, delivery delays, checks against later GOES winds and IBTrACS, and two position corrections.
 
 ## Citation
 

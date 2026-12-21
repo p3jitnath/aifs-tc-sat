@@ -51,11 +51,15 @@
         "balance": 0.45,
         "robust": 0.55,
         "blend": 0.45,
-        "single": 0
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
       },
       "metrics": {
         "matched": 1428,
         "mse": 1.1056635029674595,
+        "held_mse": 1.1842704788056895,
+        "fresh_vs_held_pct": 6.637586366038894,
         "peak_wind_mae_ms": 1.2803278896889205,
         "ri_peak_wind_mae_ms": 1.5811885885703258,
         "strength_ratio": 0.801281334393064,
@@ -72,11 +76,15 @@
         "balance": 0.45,
         "robust": 0.55,
         "blend": 0.45,
-        "single": 0
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
       },
       "metrics": {
         "matched": 1428,
         "mse": 1.1062733612652025,
+        "held_mse": 1.1845658736338902,
+        "fresh_vs_held_pct": 6.609384426085985,
         "peak_wind_mae_ms": 1.280264371784987,
         "ri_peak_wind_mae_ms": 1.56263619966996,
         "strength_ratio": 0.8022373587600258,
@@ -93,11 +101,15 @@
         "balance": 0.45,
         "robust": 0.55,
         "blend": 0.45,
-        "single": 0
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
       },
       "metrics": {
         "matched": 1428,
         "mse": 1.1056497317279481,
+        "held_mse": 1.1842055309086033,
+        "fresh_vs_held_pct": 6.633628802627001,
         "peak_wind_mae_ms": 1.25036918499478,
         "ri_peak_wind_mae_ms": 1.53147151232445,
         "strength_ratio": 0.8146068415594241,
@@ -114,11 +126,15 @@
         "balance": 0.45,
         "robust": 0.55,
         "blend": 0.45,
-        "single": 0
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
       },
       "metrics": {
         "matched": 1428,
         "mse": 1.1050572204551226,
+        "held_mse": 1.1846380469631304,
+        "fresh_vs_held_pct": 6.717733463990672,
         "peak_wind_mae_ms": 1.25084873200704,
         "ri_peak_wind_mae_ms": 1.5213417689005533,
         "strength_ratio": 0.8100746466626836,
@@ -135,15 +151,419 @@
         "balance": 0.45,
         "robust": 0.55,
         "blend": 0.45,
-        "single": 0
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
       },
       "metrics": {
         "matched": 1428,
         "mse": 1.1061914927447147,
+        "held_mse": 1.184241086397403,
+        "fresh_vs_held_pct": 6.590684493993038,
         "peak_wind_mae_ms": 1.0606022579268921,
         "ri_peak_wind_mae_ms": 1.2679874694924749,
         "strength_ratio": 0.8107377439399738,
         "alignment": 0.7847122658104204
+      }
+    },
+    {
+      "recipe": {
+        "seed": 101,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.012,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1054052797741252,
+        "held_mse": 1.18434082299735,
+        "fresh_vs_held_pct": 6.66493476290494,
+        "peak_wind_mae_ms": 1.0621685877680804,
+        "ri_peak_wind_mae_ms": 1.2635692504736094,
+        "strength_ratio": 0.8036117639820001,
+        "alignment": 0.7849915142775343
+      }
+    },
+    {
+      "recipe": {
+        "seed": 101,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.45,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1002899262029688,
+        "held_mse": 1.1829857271141226,
+        "fresh_vs_held_pct": 6.9904309930170605,
+        "peak_wind_mae_ms": 1.325550477923471,
+        "ri_peak_wind_mae_ms": 1.6932213724508582,
+        "strength_ratio": 0.8006507427519016,
+        "alignment": 0.785234106153386
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1069387068293628,
+        "held_mse": 1.1845937631299301,
+        "fresh_vs_held_pct": 6.555416609267583,
+        "peak_wind_mae_ms": 1.296625658720642,
+        "ri_peak_wind_mae_ms": 1.6211329900641047,
+        "strength_ratio": 0.8018326902005946,
+        "alignment": 0.7847972548176877
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "gradient",
+        "detail": 0.35,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1084706879020507,
+        "held_mse": 1.1855983995455825,
+        "fresh_vs_held_pct": 6.505382570783958,
+        "peak_wind_mae_ms": 1.2848775243125503,
+        "ri_peak_wind_mae_ms": 1.6095837011296528,
+        "strength_ratio": 0.8031230872454038,
+        "alignment": 0.7848363066807035
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "cosine",
+        "detail": 0.26,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1097900769623028,
+        "held_mse": 1.1898020259244428,
+        "fresh_vs_held_pct": 6.7248119618869335,
+        "peak_wind_mae_ms": 1.2792951274010027,
+        "ri_peak_wind_mae_ms": 1.5806814392407733,
+        "strength_ratio": 0.8132851735344179,
+        "alignment": 0.7834514484161075
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "wavelet",
+        "detail": 0.24,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1098893388955573,
+        "held_mse": 1.1874884237199521,
+        "fresh_vs_held_pct": 6.534723478087157,
+        "peak_wind_mae_ms": 1.2782186381145344,
+        "ri_peak_wind_mae_ms": 1.5870336933353348,
+        "strength_ratio": 0.8085237626744651,
+        "alignment": 0.7844117283623638
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "wavelet",
+        "detail": 0.24,
+        "tail": 0.012,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.10751985300712,
+        "held_mse": 1.1842770985367226,
+        "fresh_vs_held_pct": 6.481358596264575,
+        "peak_wind_mae_ms": 1.0744652614253845,
+        "ri_peak_wind_mae_ms": 1.2920559079898388,
+        "strength_ratio": 0.8111999916820298,
+        "alignment": 0.7845154645697755
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.012,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.106667662685998,
+        "held_mse": 1.1845306041200152,
+        "fresh_vs_held_pct": 6.573316144234321,
+        "peak_wind_mae_ms": 1.076058492100619,
+        "ri_peak_wind_mae_ms": 1.2984371525609593,
+        "strength_ratio": 0.8046414413116852,
+        "alignment": 0.7848449112778757
+      }
+    },
+    {
+      "recipe": {
+        "seed": 156,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.45,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1027348040800327,
+        "held_mse": 1.1819019392078274,
+        "fresh_vs_held_pct": 6.698282869461803,
+        "peak_wind_mae_ms": 1.3147801852532783,
+        "ri_peak_wind_mae_ms": 1.6535947748398847,
+        "strength_ratio": 0.8005283730003236,
+        "alignment": 0.78514923554965
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1093067990367715,
+        "held_mse": 1.1820102892634812,
+        "fresh_vs_held_pct": 6.150833955262069,
+        "peak_wind_mae_ms": 1.2898356372113815,
+        "ri_peak_wind_mae_ms": 1.5650571901574093,
+        "strength_ratio": 0.8005649928136298,
+        "alignment": 0.7844678117177513
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "gradient",
+        "detail": 0.35,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1094007133754982,
+        "held_mse": 1.1820260853479798,
+        "fresh_vs_held_pct": 6.144142914671913,
+        "peak_wind_mae_ms": 1.2995323738727231,
+        "ri_peak_wind_mae_ms": 1.5691952525720296,
+        "strength_ratio": 0.8010373595417697,
+        "alignment": 0.7846213762393907
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "cosine",
+        "detail": 0.26,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.111049830309819,
+        "held_mse": 1.184814436423769,
+        "fresh_vs_held_pct": 6.225836202384583,
+        "peak_wind_mae_ms": 1.2595817655867811,
+        "ri_peak_wind_mae_ms": 1.5427146559766893,
+        "strength_ratio": 0.8131606901584922,
+        "alignment": 0.7830156097094657
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "wavelet",
+        "detail": 0.24,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1109200500136651,
+        "held_mse": 1.1832714673893836,
+        "fresh_vs_held_pct": 6.114523959184548,
+        "peak_wind_mae_ms": 1.263720646342933,
+        "ri_peak_wind_mae_ms": 1.5278295326776314,
+        "strength_ratio": 0.8082172229548894,
+        "alignment": 0.7840102348422088
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "wavelet",
+        "detail": 0.24,
+        "tail": 0.012,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.108534175385759,
+        "held_mse": 1.1818858022225267,
+        "fresh_vs_held_pct": 6.206321008242133,
+        "peak_wind_mae_ms": 1.0486415220269365,
+        "ri_peak_wind_mae_ms": 1.275842095915748,
+        "strength_ratio": 0.8101586159372837,
+        "alignment": 0.7841795522752107
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.012,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.0,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1078427122309942,
+        "held_mse": 1.181350467508289,
+        "fresh_vs_held_pct": 6.222349531239269,
+        "peak_wind_mae_ms": 1.0629203290655893,
+        "ri_peak_wind_mae_ms": 1.2915529795521685,
+        "strength_ratio": 0.8029480334712494,
+        "alignment": 0.7845748256482027
+      }
+    },
+    {
+      "recipe": {
+        "seed": 403,
+        "epochs": 46,
+        "objective": "mse",
+        "detail": 0.0,
+        "tail": 0.0,
+        "balance": 0.45,
+        "robust": 0.55,
+        "blend": 0.45,
+        "single": 0,
+        "auxiliary": 0.45,
+        "block": 3
+      },
+      "metrics": {
+        "matched": 1428,
+        "mse": 1.1035590335337309,
+        "held_mse": 1.1808022545320305,
+        "fresh_vs_held_pct": 6.541588204276616,
+        "peak_wind_mae_ms": 1.3163894967357501,
+        "ri_peak_wind_mae_ms": 1.6582074527726893,
+        "strength_ratio": 0.800493600000905,
+        "alignment": 0.7850263753071678
       }
     }
   ],
