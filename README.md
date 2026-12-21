@@ -40,10 +40,11 @@ uv run python -m aifs_tcint.fields.refresh replay test --export
 uv run python -m aifs_tcint.fields.refresh losses
 uv run python -m aifs_tcint.fields.refresh.latency
 uv run python -m aifs_tcint.fields.refresh.motion_check
+uv run python -m aifs_tcint.fields.refresh.controls
 uv run python -m aifs_tcint.fields.refresh.summary
 ```
 
-Maps and probabilities go to `outputs/field-v3/replay/test/`. The last four commands compare losses, simulate delivery delays, verify winds against later GOES retrievals and rebuild the [score report](reports/refresh-scores.json).
+Maps and probabilities go to `outputs/field-v3/replay/test/`. The [score report](reports/refresh-scores.json) includes loss comparisons, delivery delays, checks against later GOES winds and IBTrACS, and two simple position corrections.
 
 ## Citation
 

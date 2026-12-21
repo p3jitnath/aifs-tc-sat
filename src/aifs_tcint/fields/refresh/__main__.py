@@ -39,7 +39,7 @@ def main():
     apply.add_argument(
         "--export", action="store_true", help="also save and read back all 28 fields as NetCDF"
     )
-    tasks.add_parser("losses", help="compare five training losses on 2023 only")
+    tasks.add_parser("losses", help="compare losses across three seeds on 2023 only")
     args = parser.parse_args()
     if args.task == "prepare":
         prepare()

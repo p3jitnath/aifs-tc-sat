@@ -63,10 +63,26 @@ def test_published_reductions_and_event_counts(name):
         )
 
 
+def test_alternative_controls():
+    """Keep the alternative baselines on the same forecasts with independent selection."""
+    controls = PUBLISHED["controls"]
+    target = PUBLISHED["test"]["scheduled"]["full_grid"]
+    assert controls["freeze_sha256"] == PUBLISHED["freeze_sha256"]
+    groups = controls["centre_separation"].values()
+    assert sum(g["forecasts"] for g in groups) == target["forecasts"]
+    for name, grid in controls["calibration"].items():
+        chosen = min(grid, key=lambda row: row["mse"])
+        assert chosen["fraction"] == controls["fractions"][name]
+        assert controls[name]["fresh"] == target["fresh"]
+        assert controls[name]["raw"] == target["raw"]
+    assert controls["best_track"]["wind_mae_kt"]["forecasts"] == 2507
+
+
 def test_local_replay_matches_release():
     """Recompute the public score record if the complete release is available."""
     if not all(
-        (OUT / "replay/test" / name).exists() for name in ("latency.json", "motion-winds.json")
+        (OUT / "replay/test" / name).exists()
+        for name in ("latency.json", "motion-winds.json", "controls.json")
     ):
         pytest.skip("Requires the local frozen forecast replay")
     assert summary() == PUBLISHED

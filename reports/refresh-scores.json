@@ -2871,6 +2871,455 @@
       }
     }
   },
+  "controls": {
+    "calibration": {
+      "translated": [
+        {
+          "fraction": 0.0,
+          "mse": 1.1726121680634896
+        },
+        {
+          "fraction": 0.1,
+          "mse": 1.1538588316945726
+        },
+        {
+          "fraction": 0.2,
+          "mse": 1.1457429894465734
+        },
+        {
+          "fraction": 0.3,
+          "mse": 1.1480890594561792
+        },
+        {
+          "fraction": 0.4,
+          "mse": 1.160612085753796
+        },
+        {
+          "fraction": 0.5,
+          "mse": 1.182901559847387
+        },
+        {
+          "fraction": 0.6,
+          "mse": 1.2144869478612823
+        },
+        {
+          "fraction": 0.7,
+          "mse": 1.2554467644367953
+        },
+        {
+          "fraction": 0.8,
+          "mse": 1.3055611160075316
+        },
+        {
+          "fraction": 0.9,
+          "mse": 1.363861299959537
+        },
+        {
+          "fraction": 1.0,
+          "mse": 1.430492904874233
+        }
+      ],
+      "tapered": [
+        {
+          "fraction": 0.0,
+          "mse": 1.1726121680634896
+        },
+        {
+          "fraction": 0.1,
+          "mse": 1.160395156866763
+        },
+        {
+          "fraction": 0.2,
+          "mse": 1.151615214709979
+        },
+        {
+          "fraction": 0.3,
+          "mse": 1.1462291779889944
+        },
+        {
+          "fraction": 0.4,
+          "mse": 1.144173568617478
+        },
+        {
+          "fraction": 0.5,
+          "mse": 1.1453539230536738
+        },
+        {
+          "fraction": 0.6,
+          "mse": 1.1496294388129322
+        },
+        {
+          "fraction": 0.7,
+          "mse": 1.1569082263246455
+        },
+        {
+          "fraction": 0.8,
+          "mse": 1.1671412620484938
+        },
+        {
+          "fraction": 0.9,
+          "mse": 1.1802181882520115
+        },
+        {
+          "fraction": 1.0,
+          "mse": 1.1960190657001755
+        }
+      ]
+    },
+    "freeze_sha256": "57ba568ebc1e084977d41eb23caa05b690a3e36685eed7904ad5e1e75fe17412",
+    "scope": "Post hoc checks of the scheduled replay. Grid separation is the Euclidean difference in patch centres in 0.25 degree grid cells. Only the scoring groups use the later analysis centre.",
+    "shifts": "Translate every held field by a common fraction of the latest operational position minus interpolated AIFS position at measurement time. Choose each fraction by 2023 cyclone-averaged MSE. The tapered rule attenuates shifts away from the centre using a six-cell Gaussian.",
+    "fractions": {
+      "translated": 0.2,
+      "tapered": 0.4
+    },
+    "aifs_only": {
+      "forecasts": 1974,
+      "storms": 50,
+      "raw": 1.4241812704750851,
+      "aifs_only": 1.3042209842476493,
+      "fresh": 1.2129444524749096,
+      "aifs_only_vs_raw": {
+        "reduction_pct": 8.423105170272239,
+        "ci95_pct": [
+          7.032911775496844,
+          9.888585003769245
+        ],
+        "improved_storms": 49
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 14.83215812336236,
+        "ci95_pct": [
+          12.57589243774731,
+          17.02175714865638
+        ],
+        "improved_storms": 46
+      },
+      "fresh_vs_aifs_only": {
+        "reduction_pct": 6.998548012581884,
+        "ci95_pct": [
+          5.138721247478188,
+          8.795619542197317
+        ],
+        "improved_storms": 45
+      }
+    },
+    "translated": {
+      "forecasts": 1974,
+      "storms": 50,
+      "raw": 1.4241812704750851,
+      "translated": 1.2868879989530277,
+      "fresh": 1.2129444524749096,
+      "translated_vs_raw": {
+        "reduction_pct": 9.640154267459122,
+        "ci95_pct": [
+          7.188004860024876,
+          11.76365842034145
+        ],
+        "improved_storms": 45
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 14.83215812336236,
+        "ci95_pct": [
+          12.57589243774731,
+          17.02175714865638
+        ],
+        "improved_storms": 46
+      },
+      "fresh_vs_translated": {
+        "reduction_pct": 5.745919344828487,
+        "ci95_pct": [
+          4.350118117795763,
+          7.268541948149425
+        ],
+        "improved_storms": 47
+      }
+    },
+    "tapered": {
+      "forecasts": 1974,
+      "storms": 50,
+      "raw": 1.4241812704750851,
+      "tapered": 1.2730733334691295,
+      "fresh": 1.2129444524749096,
+      "tapered_vs_raw": {
+        "reduction_pct": 10.610161791802552,
+        "ci95_pct": [
+          8.446563723623022,
+          12.587124411079756
+        ],
+        "improved_storms": 47
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 14.83215812336236,
+        "ci95_pct": [
+          12.57589243774731,
+          17.02175714865638
+        ],
+        "improved_storms": 46
+      },
+      "fresh_vs_tapered": {
+        "reduction_pct": 4.7231278366634655,
+        "ci95_pct": [
+          3.4112797993293738,
+          6.0299633542526605
+        ],
+        "improved_storms": 44
+      }
+    },
+    "centre_separation": {
+      "zero": {
+        "forecasts": 378,
+        "storms": 44,
+        "raw": 1.121366564006977,
+        "held": 1.0449330817971691,
+        "fresh": 1.0412423771997554,
+        "held_vs_raw": {
+          "reduction_pct": 6.816101412609288,
+          "ci95_pct": [
+            5.53054990943239,
+            8.030951299322627
+          ],
+          "improved_storms": 39
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": 7.1452270273615,
+          "ci95_pct": [
+            5.316636579228057,
+            8.784601180083413
+          ],
+          "improved_storms": 39
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 0.3532000911547484,
+          "ci95_pct": [
+            -0.7983566236613693,
+            1.3574569739602864
+          ],
+          "improved_storms": 27
+        }
+      },
+      "up_to_two": {
+        "forecasts": 1182,
+        "storms": 50,
+        "raw": 1.296765421645202,
+        "held": 1.191975920020874,
+        "fresh": 1.1376362869902028,
+        "held_vs_raw": {
+          "reduction_pct": 8.080837125606111,
+          "ci95_pct": [
+            6.787813496161906,
+            9.37156483869174
+          ],
+          "improved_storms": 48
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": 12.27123518246751,
+          "ci95_pct": [
+            10.299971777551937,
+            14.166908602319111
+          ],
+          "improved_storms": 45
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 4.5587861397166085,
+          "ci95_pct": [
+            3.0374543906091724,
+            5.973090874856317
+          ],
+          "improved_storms": 39
+        }
+      },
+      "above_two": {
+        "forecasts": 414,
+        "storms": 47,
+        "raw": 2.0380594559462573,
+        "held": 1.835024879932976,
+        "fresh": 1.5571460116978895,
+        "held_vs_raw": {
+          "reduction_pct": 9.962151762594862,
+          "ci95_pct": [
+            7.076539966169781,
+            13.467169069868762
+          ],
+          "improved_storms": 42
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": 23.596634673500382,
+          "ci95_pct": [
+            19.595040585260207,
+            27.593483532119745
+          ],
+          "improved_storms": 45
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 15.143057256271975,
+          "ci95_pct": [
+            12.08797068142299,
+            18.07727211677534
+          ],
+          "improved_storms": 43
+        }
+      }
+    },
+    "overlap_90pct": {
+      "forecasts": 1299,
+      "storms": 48,
+      "raw": 1.2744224918602856,
+      "held": 1.1661011067135643,
+      "fresh": 1.1151959659288824,
+      "held_vs_raw": {
+        "reduction_pct": 8.499644806849227,
+        "ci95_pct": [
+          7.0276471834005365,
+          10.029777470597466
+        ],
+        "improved_storms": 45
+      },
+      "fresh_vs_raw": {
+        "reduction_pct": 12.494014108223938,
+        "ci95_pct": [
+          10.361339905928848,
+          14.663156713202307
+        ],
+        "improved_storms": 45
+      },
+      "fresh_vs_held": {
+        "reduction_pct": 4.365413984396982,
+        "ci95_pct": [
+          2.9681754780200946,
+          5.850625538739229
+        ],
+        "improved_storms": 41
+      }
+    },
+    "best_track": {
+      "scope": "Diagnostic only. Full-patch extrema and best-track storm intensities have different spatial support. All forecasts with the target are eligible.",
+      "wind_mae_kt": {
+        "forecasts": 2507,
+        "storms": 54,
+        "raw": 26.685587016551043,
+        "held": 26.237119882273873,
+        "fresh": 26.226200487572946,
+        "held_vs_raw": {
+          "reduction_pct": 1.6805593746130443,
+          "ci95_pct": [
+            0.6479325182485921,
+            2.8410953678574193
+          ],
+          "improved_storms": 38
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": 1.7214780723885714,
+          "ci95_pct": [
+            0.6909938882052696,
+            2.87876387361866
+          ],
+          "improved_storms": 38
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 0.04161811490713818,
+          "ci95_pct": [
+            -0.06193058408621277,
+            0.14116531538737373
+          ],
+          "improved_storms": 31
+        }
+      },
+      "pressure_mae_hpa": {
+        "forecasts": 2507,
+        "storms": 54,
+        "raw": 10.423523086263165,
+        "held": 11.717444998618676,
+        "fresh": 11.67381116316225,
+        "held_vs_raw": {
+          "reduction_pct": -12.413479604230272,
+          "ci95_pct": [
+            -14.809966584227114,
+            -10.289071317558786
+          ],
+          "improved_storms": 3
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": -11.994870319295403,
+          "ci95_pct": [
+            -14.435549659466936,
+            -9.849503999028054
+          ],
+          "improved_storms": 4
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 0.3723835312354318,
+          "ci95_pct": [
+            0.1957454423855834,
+            0.543823521752213
+          ],
+          "improved_storms": 38
+        }
+      },
+      "ri_wind_mae_kt": {
+        "forecasts": 219,
+        "storms": 21,
+        "raw": 31.895483914223682,
+        "held": 30.934955333274562,
+        "fresh": 30.89273018081982,
+        "held_vs_raw": {
+          "reduction_pct": 3.011487718864103,
+          "ci95_pct": [
+            1.8323443715493677,
+            4.323983469287279
+          ],
+          "improved_storms": 18
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": 3.143873709834788,
+          "ci95_pct": [
+            1.9984712778293436,
+            4.40657524372074
+          ],
+          "improved_storms": 18
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 0.136496568363631,
+          "ci95_pct": [
+            -0.03739229784705477,
+            0.3162872496749858
+          ],
+          "improved_storms": 14
+        }
+      },
+      "ri_pressure_mae_hpa": {
+        "forecasts": 219,
+        "storms": 21,
+        "raw": 12.621256276179473,
+        "held": 13.921876329640673,
+        "fresh": 13.843828145668015,
+        "held_vs_raw": {
+          "reduction_pct": -10.304996784796327,
+          "ci95_pct": [
+            -15.831344091244313,
+            -6.88063430573174
+          ],
+          "improved_storms": 0
+        },
+        "fresh_vs_raw": {
+          "reduction_pct": -9.686609975553262,
+          "ci95_pct": [
+            -15.415296050851307,
+            -6.210288875053146
+          ],
+          "improved_storms": 0
+        },
+        "fresh_vs_held": {
+          "reduction_pct": 0.5606154093359406,
+          "ci95_pct": [
+            0.21662574330682055,
+            0.8337631192460159
+          ],
+          "improved_storms": 15
+        }
+      }
+    }
+  },
   "exports_sha256": {
     "raw.nc": "bbb3c6553f4e342c27030c5d37cb1f370008364c8a498ea3911a0a1792aef4aa",
     "archived/held.nc": "9f8eb42a6402b1bea5e9df2d71cd49167a0a310afb346959575b2880df3029f2",
