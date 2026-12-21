@@ -1,4 +1,4 @@
-"""Constrain the strongest winds and lowest pressures in both forecast arms."""
+"""Estimate peak winds and pressure on the original forecast grid."""
 
 import torch
 from torch.nn import functional as F
@@ -46,8 +46,8 @@ def fit_ranks(raw, initial, truth, mask):
     Parameters
     ----------
     raw, initial : torch.Tensor
-        Fitting forecasts and initial storm profiles. Later observations
-        never enter this common calibration.
+        Fitting forecasts and storm profiles. The initial-only and satellite
+        estimates use separate fits with the same penalty.
     truth, mask : torch.Tensor
         Aligned fitting analyses and their shared verification footprint.
 
@@ -74,7 +74,7 @@ def rank_targets(raw, initial, state):
     Parameters
     ----------
     raw, initial : torch.Tensor
-        Original forecasts and initial observations in forecast order.
+        Original forecasts and the selected observation profiles.
     state : dict
         Frozen coefficients from fit_ranks.
 

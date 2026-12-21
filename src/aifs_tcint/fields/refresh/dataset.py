@@ -10,7 +10,7 @@ from ...paths import confine
 from ..field_archive import ROOT
 from ..spatial.freshness import PRIMARY
 from .cases import update_cases
-from .features import Predictors, build
+from .features import Predictors, build, updated_profile
 from .ranks import fit_ranks
 from .reference import OUT
 
@@ -104,7 +104,17 @@ def fitting(clock, device, history):
     std = raw.std((0, 2, 3), keepdim=True)
     inputs = build(frame, period, clock, raw, mean, std, history)
     ranks = fit_ranks(raw, inputs.initial, truth, mask)
-    state = dict(mean=mean, std=std, scales=scales, ranks=ranks, history=history)
+    extended = torch.cat([inputs.initial, updated_profile(inputs)], 1)
+    satellite_ranks = fit_ranks(raw, extended, truth, mask)
+    state = dict(
+        mean=mean,
+        std=std,
+        scales=scales,
+        ranks=ranks,
+        history=history,
+        satellite_ranks=satellite_ranks,
+        wind_weight=0.6,
+    )
     return Forecasts(frame, raw, control, inputs), truth, mask, state
 
 

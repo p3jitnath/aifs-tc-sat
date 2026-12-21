@@ -233,6 +233,24 @@ def profiles(weather, scenes):
     )
 
 
+def updated_profile(inputs):
+    """Extract only the wind and thermal summaries from a new GOES scene.
+
+    Parameters
+    ----------
+    inputs : Predictors
+        Maps assembled by build, with or without the earlier thermal scan.
+
+    Returns
+    -------
+    torch.Tensor
+        Summaries of the observed wind departures and current cloud pattern.
+    """
+    # Wind departures precede their interpolated and advected versions.
+    scene = torch.cat([inputs.maps[:, 32:64], inputs.maps[:, 172:188]], 1)
+    return profiles(None, scene)
+
+
 def build(frame, period, clock, raw, mean, std, history=False):
     """Align observations, forecast context and the original trajectory.
 

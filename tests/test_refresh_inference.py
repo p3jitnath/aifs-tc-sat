@@ -8,7 +8,7 @@ import torch
 from aifs_tcint.fields.field_archive import digest
 from aifs_tcint.fields.refresh import experiment, inference
 from aifs_tcint.fields.refresh.dataset import Forecasts
-from aifs_tcint.fields.refresh.features import Predictors
+from aifs_tcint.fields.refresh.features import Predictors, updated_profile
 from aifs_tcint.fields.refresh.network import Adaptor
 from aifs_tcint.fields.refresh.ranks import fit_ranks
 
@@ -30,16 +30,26 @@ def _forecasts():
     raw = torch.rand(4, 28, 32, 32)
     raw[:, 22] = 100000 + 50 * raw[:, 22]
     frame = pd.DataFrame(dict(anchor_lead_hours=[12, 18, 24, 24]))
-    maps = torch.randn(4, 48, 32, 32)
-    maps[0, :40] = 0
+    maps = torch.randn(4, 192, 32, 32)
+    maps[0] = 0
     maps[1, :32] = 0
-    maps[2, 32:40] = 0
+    maps[2, 32:] = 0
     inputs = Predictors(
-        maps, (0, 2, 32), 40, torch.randn(4, 8), np.zeros((4, 2)), pd.DataFrame()
+        maps,
+        (0, 2, 32),
+        192,
+        torch.randn(4, 8),
+        np.zeros((4, 2)),
+        pd.DataFrame(dict(wind=[False, True, False, True], infrared=False)),
     )
     mask = torch.ones_like(raw[:, :1], dtype=torch.bool)
     state = dict(
-        scales=torch.ones(1, 28, 1, 1), ranks=fit_ranks(raw, inputs.initial, raw, mask)
+        scales=torch.ones(1, 28, 1, 1),
+        ranks=fit_ranks(raw, inputs.initial, raw, mask),
+        satellite_ranks=fit_ranks(
+            raw, torch.cat([inputs.initial, updated_profile(inputs)], 1), raw * 1.1, mask
+        ),
+        wind_weight=0.6,
     )
     return Forecasts(frame, raw, raw.clone(), inputs), state
 
@@ -48,7 +58,7 @@ def test_replay_without_analysis_or_label_inputs(confined_tmp, monkeypatch):
     """Enforce identical postprocessing on all forecast arms with missing observations."""
     monkeypatch.setattr(inference, "OUT", confined_tmp)
     forecasts, state = _forecasts()
-    model = Adaptor(48)
+    model = Adaptor(192)
     torch.nn.init.normal_(model.head[-1].weight, std=0.01)
     path = confined_tmp / "models" / "scheduled" / "weights.pt"
     path.parent.mkdir(parents=True)

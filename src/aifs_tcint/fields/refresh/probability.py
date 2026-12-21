@@ -9,7 +9,7 @@ import torch
 from ...paths import confine
 from ..field_archive import ROOT, digest
 from ..spatial import risk
-from .features import profiles
+from .features import updated_profile
 from .ranks import _covariates
 
 SEEDS = (12, 23, 37, 58, 69, 71, 82, 93, 100, 107)
@@ -31,9 +31,7 @@ def _groups(forecasts, period):
     fixes = maps[:, :32, 0, 0].float()
     lengths = fixes[:, :16].reshape(-1, 8, 2).square().sum(2).sqrt()
     groups.append(torch.cat([fixes, lengths], 1).cpu())
-    # The infrared block follows the wind, spatial interpolation and trajectory planes.
-    satellite = torch.cat([maps[:, 32:64], maps[:, 172:188]], 1)
-    groups.append(profiles(None, satellite).cpu())
+    groups.append(updated_profile(inputs).cpu())
     seen = inputs.coverage
     active = torch.tensor(np.column_stack([seen.fix, seen.wind | seen.infrared]))
     return groups, active

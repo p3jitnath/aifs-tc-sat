@@ -7,6 +7,7 @@ from ...paths import confine
 from ..field_archive import digest
 from ..spatial.replay import physical_grid
 from .calibration import response, restore_detail
+from .features import updated_profile
 from .network import Adaptor, Geometry
 from .ranks import rank_targets, restore
 from .reference import OUT
@@ -125,7 +126,7 @@ def predictions(forecasts, base, terms, state, calibration):
     Parameters
     ----------
     forecasts : Forecasts
-        Forecasts and the initial information used to estimate peak strengths.
+        Forecasts and eligible satellite profiles for estimating peak winds.
     base : torch.Tensor
         Forecast with the original observations retained.
     terms : torch.Tensor
@@ -142,15 +143,28 @@ def predictions(forecasts, base, terms, state, calibration):
     scales = state["scales"]
     targets = rank_targets(forecasts.raw, forecasts.inputs.initial, state["ranks"])
 
-    def apply(change):
+    extended = torch.cat([forecasts.inputs.initial, updated_profile(forecasts.inputs)], 1)
+    satellite = rank_targets(forecasts.raw, extended, state["satellite_ranks"])
+    coverage = forecasts.inputs.coverage
+    available = torch.tensor(
+        (coverage.wind | coverage.infrared).to_numpy(), device=base.device
+    )
+    revised = targets.clone()
+    revised[available, 0] = torch.lerp(
+        targets[available, 0], satellite[available, 0], state["wind_weight"]
+    )
+
+    def apply(change, use_satellite=False):
         """Retain the same processing and physical constraints under each mask."""
         grid = physical_grid(base, change / scales, scales)
         sharp = restore_detail(grid, scales, calibration["detail"])
         adjusted = physical_grid(grid, (sharp - grid) / scales, scales)
-        return restore(adjusted, targets)
+        return restore(adjusted, revised if use_satellite else targets)
 
     total = response(forecasts.frame, terms, calibration)
-    output = dict(raw=forecasts.raw, held=apply(torch.zeros_like(total)), fresh=apply(total))
+    output = dict(
+        raw=forecasts.raw, held=apply(torch.zeros_like(total)), fresh=apply(total, True)
+    )
     labels = (
         ("updates_only", "previous_only") if terms.size(2) == 2 else ("fixes", "satellite")
     )
@@ -158,5 +172,8 @@ def predictions(forecasts, base, terms, state, calibration):
         enabled = torch.zeros(terms.size(2), device=terms.device)
         enabled[k] = 1
         selected = terms * enabled[None, None, :, None, None]
-        output[label] = apply(response(forecasts.frame, selected, calibration))
+        output[label] = apply(
+            response(forecasts.frame, selected, calibration),
+            label in ("updates_only", "satellite"),
+        )
     return output
