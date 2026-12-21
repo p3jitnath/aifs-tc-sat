@@ -84,3 +84,15 @@ def test_unknown_leads_and_wrong_years_are_rejected():
         calibrate(frame.assign(anchor_lead_hours=6), base, terms, truth, mask, scale)
     with pytest.raises(ValueError, match="support"):
         calibrate(frame, base, terms, truth, mask & False, scale)
+
+
+def test_response_at_two_spatial_scales():
+    """Preserve a unit response while allowing the finer features to vary separately."""
+    frame, _, terms, _, _, _ = _calibration()
+    gains = dict(method="shared", width=7, gains=[[1, 0, 1, 0]])
+    torch.testing.assert_close(response(frame, terms, gains), terms[:, :, 0])
+    gains["gains"] = [[0, 0, 1, 0]]
+    assert not response(frame, torch.ones_like(terms), gains).count_nonzero()
+    assert not response(frame, terms * 0, gains).count_nonzero()
+    with pytest.raises(ValueError, match="odd"):
+        response(frame, terms, dict(gains, width=4))

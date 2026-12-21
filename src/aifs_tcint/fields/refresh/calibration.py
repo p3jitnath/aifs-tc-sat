@@ -96,7 +96,19 @@ def _moments(frame, base, terms, truth, mask, scales):
     )
 
 
-def calibrate(frame, base, terms, truth, mask, scales):
+def _resolution(terms, width):
+    """Separate broad updates from local departures without diluting map edges."""
+    if width == 1:
+        return terms
+    if width < 1 or width % 2 == 0:
+        raise ValueError("Expected a positive odd spatial width")
+    broad = torch.nn.functional.avg_pool2d(
+        terms.flatten(1, 2), width, 1, width // 2, count_include_pad=False
+    ).view_as(terms)
+    return torch.cat([broad, terms - broad], dim=2)
+
+
+def calibrate(frame, base, terms, truth, mask, scales, width=1):
     """Select the response grouping by leaving out each cyclone in turn.
 
     Parameters
@@ -111,6 +123,9 @@ def calibrate(frame, base, terms, truth, mask, scales):
         Aligned calibration analyses and common verification footprint.
     scales : torch.Tensor
         Fitting-period RMS errors in physical units.
+    width : int, optional
+        Odd averaging width in cells. Values above one allow different gains
+        for the broad update and its local departures.
 
     Returns
     -------
@@ -122,6 +137,7 @@ def calibrate(frame, base, terms, truth, mask, scales):
     if not frame.storm_temporal_role.eq("calibration").all():
         raise ValueError("Gains require calibration storms only")
     storms = pd.Categorical(frame.storm_id).codes
+    terms = _resolution(terms, width)
     design, target, level = _moments(frame, base, terms, truth, mask, scales)
 
     def accumulate(values, groups):
@@ -142,7 +158,9 @@ def calibrate(frame, base, terms, truth, mask, scales):
         checks[name] = float(100 * improvement.sum() / level)
         fits[name] = _estimate(total, cross)
     chosen = max(checks, key=checks.get)
-    return dict(method=chosen, gains=fits[chosen].tolist(), leave_one_storm_out_pct=checks)
+    return dict(
+        method=chosen, width=width, gains=fits[chosen].tolist(), leave_one_storm_out_pct=checks
+    )
 
 
 def response(frame, terms, spec):
@@ -162,6 +180,7 @@ def response(frame, terms, spec):
     torch.Tensor
         Combined update in the physical units of each variable.
     """
+    terms = _resolution(terms, spec.get("width", 1))
     groups = torch.as_tensor(_group(frame, spec["method"]), device=terms.device)
     gains = terms.new_tensor(spec["gains"])[groups]
     if gains.shape != terms.shape[:3]:

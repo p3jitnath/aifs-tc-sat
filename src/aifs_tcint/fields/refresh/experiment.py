@@ -107,7 +107,7 @@ def _calibrate(clock, device, ensemble, mix):
     forecasts, base, terms, state = _inputs(period, clock, device, ensemble, mix)
     frame = forecasts.frame
     truth, mask = dataset.analysis(frame, period, device)
-    spec = calibration.calibrate(frame, base, terms, truth, mask, state["scales"])
+    spec = calibration.calibrate(frame, base, terms, truth, mask, state["scales"], width=7)
     spec["detail"] = calibration.detail_gains(frame, base, truth, mask, state["scales"])
     print(clock, spec["method"], spec["leave_one_storm_out_pct"], flush=True)
     return spec
