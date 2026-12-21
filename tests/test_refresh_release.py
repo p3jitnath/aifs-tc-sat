@@ -76,6 +76,13 @@ def test_alternative_controls():
         assert controls[name]["fresh"] == target["fresh"]
         assert controls[name]["raw"] == target["raw"]
     assert controls["best_track"]["wind_mae_kt"]["forecasts"] == 2507
+    final = controls["restoration"]["fresh"]
+    assert final["mse"] == pytest.approx(target["fresh"])
+    matched = PUBLISHED["test"]["scheduled"]
+    assert final["strength_ratio"] == matched["gradients"]["fresh"]["strength_ratio"]
+    assert final["ri_peak_wind_mae_ms"] == pytest.approx(
+        matched["rapid_intensification"]["peak_wind_mae_ms"]["fresh"]
+    )
 
 
 def test_local_replay_matches_release():

@@ -3318,6 +3318,40 @@
           "improved_storms": 15
         }
       }
+    },
+    "restoration": {
+      "before_restoration": {
+        "mse": 1.2082858885373735,
+        "peak_wind_mae_ms": 1.496934507819431,
+        "ri_peak_wind_mae_ms": 1.7011119643216412,
+        "min_pressure_mae_hpa": 1.1871568198638442,
+        "strength_ratio": 0.7777240295977252,
+        "alignment": 0.7725797096099493
+      },
+      "spectral_only": {
+        "mse": 1.212750027489281,
+        "peak_wind_mae_ms": 1.4021671943017817,
+        "ri_peak_wind_mae_ms": 1.6059260708104155,
+        "min_pressure_mae_hpa": 1.147514652963559,
+        "strength_ratio": 0.8052281659840769,
+        "alignment": 0.7716694936538271
+      },
+      "initial_ranks": {
+        "mse": 1.2129599286982238,
+        "peak_wind_mae_ms": 0.9549599471548875,
+        "ri_peak_wind_mae_ms": 1.0352587412274075,
+        "min_pressure_mae_hpa": 1.116895515626312,
+        "strength_ratio": 0.806075895942327,
+        "alignment": 0.771571024060291
+      },
+      "fresh": {
+        "mse": 1.2129444524749098,
+        "peak_wind_mae_ms": 0.9553269497000042,
+        "ri_peak_wind_mae_ms": 1.0286131936196086,
+        "min_pressure_mae_hpa": 1.116895515626312,
+        "strength_ratio": 0.8060684052841155,
+        "alignment": 0.7715727687030659
+      }
     }
   },
   "exports_sha256": {
