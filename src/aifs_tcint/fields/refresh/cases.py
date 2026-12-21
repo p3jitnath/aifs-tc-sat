@@ -29,8 +29,8 @@ def update_cases(
     Returns
     -------
     pandas.DataFrame
-        One row per forecast. Fit issues emulate a satellite update five
-        minutes before the next synoptic boundary. Calibration and evaluation
+        One row per forecast. Fit issues emulate a satellite update 30
+        seconds before the next synoptic boundary. Calibration and evaluation
         keep exactly the last eligible updates of the original diagnostic.
     """
     if period not in ("development", "test"):
@@ -62,7 +62,9 @@ def update_cases(
     stamp = pd.to_datetime(q.as_of_time, format="mixed", utc=True)
     start = stamp.iloc[first].reset_index(drop=True)
     issue = stamp.iloc[last].reset_index(drop=True).copy()
-    issue.iloc[: len(training)] = start.iloc[: len(training)] + pd.Timedelta(minutes=355)
+    issue.iloc[: len(training)] = (
+        start.iloc[: len(training)] + pd.Timedelta(hours=6) - pd.Timedelta(seconds=30)
+    )
     age = (issue - start).dt.total_seconds() / 3600
     frame["initial"] = start
     frame["issued"] = issue
