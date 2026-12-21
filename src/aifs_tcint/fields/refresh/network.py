@@ -104,9 +104,12 @@ class Adaptor(nn.Module):
         Number of residual blocks.
     dropout : float, optional
         Fraction of hidden feature maps dropped during fitting.
+    reconstruct_at : int, optional
+        One-based block at which to learn the observation-time error.
+        This extra projection is discarded after training.
     """
 
-    def __init__(self, channels, width=64, depth=5, dropout=0.20):
+    def __init__(self, channels, width=64, depth=5, dropout=0.20, reconstruct_at=None):
         """Initialise the final projection at zero for an identity forecast."""
         super().__init__()
         dilations = (1, 2, 3, 1, 2, 1)
@@ -117,6 +120,16 @@ class Adaptor(nn.Module):
         self.head = nn.Sequential(nn.BatchNorm2d(width), nn.SiLU(), nn.Conv2d(width, 64, 1))
         nn.init.zeros_(self.head[-1].weight)
         nn.init.zeros_(self.head[-1].bias)
+        self.reconstruct_at = reconstruct_at
+        self.auxiliary = None
+        if reconstruct_at is not None:
+            if not 1 <= reconstruct_at <= depth:
+                raise ValueError("Reconstruction requires a valid residual block")
+            self.auxiliary = nn.Sequential(
+                nn.BatchNorm2d(width), nn.SiLU(), nn.Conv2d(width, 32, 1)
+            )
+            nn.init.zeros_(self.auxiliary[-1].weight)
+            nn.init.zeros_(self.auxiliary[-1].bias)
 
     def forward(self, values):
         """Predict transport and intensity coefficients on the forecast grid.
@@ -128,11 +141,19 @@ class Adaptor(nn.Module):
 
         Returns
         -------
-        torch.Tensor
-            Residuals, displacements, motion weights and detail gains. The
-            final padding plane keeps the projection width divisible by eight.
+        torch.Tensor or tuple of torch.Tensor
+            Residuals, displacements, motion weights and detail gains.
+            Training may also return a projection of the earlier forecast
+            error. Projection widths use multiples of eight for mixed precision.
         """
-        return self.head(self.blocks(self.encoder(values))).float()
+        hidden = self.encoder(values)
+        if self.auxiliary is None or not self.training:
+            return self.head(self.blocks(hidden)).float()
+        for index, block in enumerate(self.blocks, start=1):
+            hidden = block(hidden)
+            if index == self.reconstruct_at:
+                earlier = self.auxiliary(hidden).float()
+        return self.head(hidden).float(), earlier
 
 
 def _smooth(field, width):
@@ -229,6 +250,7 @@ class Geometry:
         self.boundary = predictors.boundary
         self.inputs = orientations(self.maps.size(1), predictors.vectors, raw.device)
         self.outputs = orientations(64, OUTPUT_PAIRS, raw.device)
+        self.intermediate = orientations(32, WINDS, raw.device)
 
     def predict(self, model, indices, k, fixes=1.0, satellite=1.0):
         """Compute an increment with independently switchable observation streams.
@@ -246,9 +268,9 @@ class Geometry:
 
         Returns
         -------
-        torch.Tensor
-            Physical increments. Applying identical flags produces identical
-            predictions for a fixed network in evaluation mode.
+        torch.Tensor or tuple of torch.Tensor
+            Physical increments and, during supervised reconstruction only,
+            estimated errors in fitting RMS units on the intermediate grid.
         """
         values = self.maps.index_select(0, indices)
         values[:, :32] *= fixes
@@ -256,6 +278,12 @@ class Geometry:
         inputs = rotate(values, k, self.inputs).contiguous(memory_format=torch.channels_last)
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=values.is_cuda):
             outputs = model(inputs if values.is_cuda else inputs.float())
+        earlier = None
+        if isinstance(outputs, tuple):
+            outputs, auxiliary = outputs
+            earlier = rotate(auxiliary, -k, self.intermediate)[:, :28] * 0.35
         estimate = rotate(outputs, -k, self.outputs)
         increment = correction(estimate, values, self.reference[indices], self.detail[indices])
+        if earlier is not None:
+            return increment * self.scale, earlier
         return increment * self.scale

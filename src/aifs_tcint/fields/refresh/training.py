@@ -10,7 +10,7 @@ import torch
 from ...paths import confine
 from ..field_archive import digest
 from ..spatial.replay import physical_grid
-from .dataset import fitting
+from .dataset import fitting, reconstruction
 from .losses import FieldLoss
 from .network import Adaptor, Geometry
 from .reference import OUT
@@ -37,6 +37,10 @@ class Recipe:
         Weight of raw AIFS in the training reference.
     single : float
         Probability of suppressing either individual observation type.
+    auxiliary : float
+        Weight of the training-only reconstruction at the observation time.
+    block : int
+        One-based index of the residual block used for reconstruction.
     """
 
     seed: int
@@ -48,6 +52,8 @@ class Recipe:
     robust: float = 0.55
     blend: float = 0.45
     single: float = 0.06
+    auxiliary: float = 0.0
+    block: int = 3
 
 
 def storm_weights(storm_ids, active, exponent):
@@ -110,7 +116,7 @@ def _flags(indices, single):
     return fixes, satellite
 
 
-def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96):
+def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96, intermediate=None):
     """Train one model and average its weights over recent optimisation steps.
 
     Parameters
@@ -127,6 +133,9 @@ def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96):
         Hyperparameters fixed before evaluation.
     batch : int, optional
         Training examples per step.
+    intermediate : tuple, optional
+        Fitting-only weather errors at the observation time and their spatial
+        support. Required when the reconstruction weight is positive.
 
     Returns
     -------
@@ -143,7 +152,12 @@ def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96):
     if not len(ids):
         raise ValueError("Missing all new observations")
     weights = storm_weights(forecasts.frame.storm_id, ids, recipe.balance)
-    model = Adaptor(inputs.maps.size(1)).to(device, memory_format=torch.channels_last)
+    if recipe.auxiliary and intermediate is None:
+        raise ValueError("Missing reconstruction labels")
+    block = recipe.block if recipe.auxiliary else None
+    model = Adaptor(inputs.maps.size(1), reconstruct_at=block).to(
+        device, memory_format=torch.channels_last
+    )
     average = copy.deepcopy(model).requires_grad_(False)
     criterion = FieldLoss(scales, recipe.objective, recipe.detail, recipe.tail).to(device)
     rate = 0.003
@@ -162,9 +176,18 @@ def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96):
             flags = _flags(rows, recipe.single)
             turns = int(rng.integers(4))
             change = inputs.predict(model, rows, turns, *flags)
+            if recipe.auxiliary:
+                change, estimated = change
             fields = physical_grid(baseline[rows], change / scales, scales)
             errors = criterion(fields, truth[rows], mask[rows])
             loss = (robust_loss(errors, recipe.robust) * weights[rows]).mean()
+            if recipe.auxiliary:
+                target, support = intermediate
+                squared = (estimated - target[rows]).square() * support[rows]
+                count = support[rows].sum((1, 2, 3)).clamp_min(1)
+                earlier = squared.sum((1, 2, 3)) / (28 * count)
+                aux = robust_loss(earlier, recipe.robust) * weights[rows]
+                loss = loss + recipe.auxiliary * aux.mean()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimiser.step()
@@ -177,6 +200,7 @@ def train_member(inputs, forecasts, truth, mask, scales, recipe, batch=96):
         shadow.copy_(current)
     if not all(torch.isfinite(p).all() for p in average.parameters()):
         raise ValueError("Non-finite update network")
+    average.auxiliary = None
     return average.eval()
 
 
@@ -221,12 +245,22 @@ def train(clock, recipes, history=True, device="cuda"):
         updated=int(used.sum()),
         updated_storms=int(frame.storm_id[used].nunique()),
     )
+    intermediate = None
+    if any(r.auxiliary for r in recipes):
+        intermediate = reconstruction(frame, state["scales"])
+        supported = intermediate[1].any((1, 2, 3)).cpu().numpy()
+        counts["reconstruction"] = int((used & supported).sum())
+        counts["reconstruction_storms"] = int(frame.storm_id[used & supported].nunique())
+    counts["ri_forecasts"] = int((used & frame.ri_label.eq(1)).sum())
+    counts["ri_storms"] = int(frame.storm_id[used & frame.ri_label.eq(1)].nunique())
     print(clock, counts, flush=True)
     stats = _checkpoint(root / "state.pt", state)
     members = []
     for i, recipe in enumerate(recipes):
         started = time.monotonic()
-        model = train_member(inputs, forecasts, truth, mask, state["scales"], recipe)
+        model = train_member(
+            inputs, forecasts, truth, mask, state["scales"], recipe, intermediate=intermediate
+        )
         identity = _checkpoint(root / f"member-{i}.pt", model.state_dict())
         members.append(dict(**identity, recipe=asdict(recipe)))
         print(clock, i, recipe, round(time.monotonic() - started, 2), flush=True)

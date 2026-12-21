@@ -79,3 +79,35 @@ def test_empty_updates_and_seeded_training():
     inputs[1].inputs.coverage.loc[:, :] = False
     with pytest.raises(ValueError, match="Missing all"):
         train_member(*inputs, recipe)
+
+
+def test_training_only_weather_reconstruction():
+    """Fit an intermediate error and export a model that needs no such labels."""
+    inputs = _synthetic()
+    recipe = Recipe(65, 3, auxiliary=0.45, block=3)
+    with pytest.raises(ValueError, match="reconstruction labels"):
+        train_member(*inputs, recipe)
+    truth, mask = inputs[2:4]
+    support = mask.clone()
+    support[0] = False
+    target = truth.bfloat16()
+    trained = train_member(*inputs, recipe, batch=4, intermediate=(target, support))
+    assert trained.auxiliary is None
+    assert not any("auxiliary" in name for name in trained.state_dict())
+    estimate = inputs[0].predict(trained, torch.arange(4), 1)
+    assert estimate.shape == truth[:4].shape and torch.isfinite(estimate).all()
+    changed = target.clone()
+    changed[0] = 4
+    other = train_member(*inputs, recipe, batch=4, intermediate=(changed, support))
+    torch.testing.assert_close(trained.state_dict(), other.state_dict())
+
+
+def test_reconstruction_rejects_other_years_and_clocks():
+    """Require contemporaneous historical labels from the fitting period."""
+    from aifs_tcint.fields.refresh.dataset import reconstruction
+
+    frame = pd.DataFrame(dict(storm_temporal_role=["fit", "calibration"], remaining=[6, 6]))
+    with pytest.raises(ValueError, match="fitting cases"):
+        reconstruction(frame, torch.ones(28))
+    with pytest.raises(ValueError, match="six hours"):
+        reconstruction(frame.iloc[:1].assign(remaining=12), torch.ones(28))

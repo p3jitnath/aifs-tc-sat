@@ -136,3 +136,44 @@ def replay_inputs(period, clock, device, state):
         raise ValueError("Mismatched reference forecast dimensions")
     reference = (control + torch.tensor(previous, device=device)) * 0.5
     return Forecasts(frame, raw, control, inputs), reference
+
+
+def reconstruction(frame, scales):
+    """Construct training targets for the weather at the observation time.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Fitting forecasts with exactly six hours left to run.
+    scales : torch.Tensor
+        Per-variable RMS errors used to normalise the target.
+
+    Returns
+    -------
+    tuple of torch.Tensor
+        Normalised errors of the earlier forecast and a common spatial mask.
+        If the same run has no intermediate tile, no auxiliary loss applies.
+        These analysis targets never enter the predictor maps.
+    """
+    if not (frame.storm_temporal_role.eq("fit") & frame.remaining.eq(6)).all():
+        raise ValueError("Reconstruction requires fitting cases with six hours remaining")
+    period = "development"
+    archive = update_cases(period, include_short=True)
+    earlier = archive[archive.storm_temporal_role.eq("fit")].reset_index(drop=True)
+    lookup = pd.MultiIndex.from_frame(earlier[["task_id", "anchor_lead_hours"]])
+    wanted = pd.MultiIndex.from_arrays([frame.task_id, frame.anchor_lead_hours - 6])
+    indices = lookup.get_indexer(wanted)
+    selected = earlier.iloc[indices.clip(min=0)]
+    available = indices >= 0
+    times = pd.to_datetime(selected.valid_time, utc=True, format="mixed")
+    np.testing.assert_array_equal(
+        times.to_numpy()[available], frame.issued.to_numpy()[available]
+    )
+    np.testing.assert_array_equal(
+        selected.storm_id.to_numpy()[available], frame.storm_id.to_numpy()[available]
+    )
+    truth, mask = analysis(selected, period, scales.device)
+    mask[torch.tensor(~available, device=scales.device)] = False
+    raw, control = _maps(selected, period, scales.device)
+    error = (truth - raw * 0.45 - control * 0.55) / scales
+    return error.masked_fill(~mask, 0).clamp(-10, 10).bfloat16(), mask

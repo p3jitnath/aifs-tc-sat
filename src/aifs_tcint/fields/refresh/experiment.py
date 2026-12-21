@@ -14,12 +14,24 @@ from .training import Recipe, train
 FIT = OUT / "models" / "scheduled" / "fit.json"
 FREEZE = OUT / "freeze.json"
 MEMBERS = (
-    Recipe(101, 46, single=0),
-    Recipe(156, 46, "wavelet", 0.24, single=0.08),
-    Recipe(41, 52, "wavelet", 0.28, balance=0.65, robust=0.28, single=0.03),
-    Recipe(403, 51, "cosine", 0.26, robust=0.6, blend=0.55, single=0.04),
-    Recipe(696, 46, "wavelet", 0.24, tail=0.012, blend=0.55, single=0.08),
-    Recipe(301, 54, balance=0.5, robust=0.35, single=0.10),
+    Recipe(101, 46, single=0, auxiliary=0.45),
+    Recipe(156, 46, "wavelet", 0.24, single=0.08, auxiliary=0.60, block=5),
+    Recipe(
+        41,
+        52,
+        "wavelet",
+        0.28,
+        balance=0.65,
+        robust=0.28,
+        single=0.03,
+        auxiliary=0.30,
+        block=4,
+    ),
+    Recipe(403, 51, "cosine", 0.26, robust=0.6, blend=0.55, single=0.04, auxiliary=0.50),
+    Recipe(
+        696, 46, "wavelet", 0.24, tail=0.012, blend=0.55, single=0.08, auxiliary=0.40, block=4
+    ),
+    Recipe(301, 54, balance=0.5, robust=0.35, single=0.10, auxiliary=0.65, block=5),
 )
 
 
